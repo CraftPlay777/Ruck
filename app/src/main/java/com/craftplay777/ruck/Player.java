@@ -3,9 +3,9 @@ package com.craftplay777.ruck;
 // Estado del personaje: posición, rumbo, velocidad y animación
 // El personaje siempre corre: arranca caminando lento y acelera hasta la carrera
 public class Player {
-    public static final float RUN_SPEED = 9.0f;     // velocidad máxima (m/s), se alcanza a los ~5 s
-    private static final float START_SPEED = 3.0f;  // velocidad al arrancar (m/s)
-    private static final float ACCEL = 1.2f;       // (9 - 3) / 5 s
+    public static final float RUN_SPEED = 10.0f;    // velocidad máxima (m/s), se alcanza a los ~5 s
+    private static final float START_SPEED = 6.0f;  // velocidad al arrancar (m/s)
+    private static final float ACCEL = 0.8f;       // (10 - 6) / 5 s
     private static final float BRAKE = 18f;
 
     public float x, z;
