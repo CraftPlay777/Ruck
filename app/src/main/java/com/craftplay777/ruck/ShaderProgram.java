@@ -2,12 +2,15 @@ package com.craftplay777.ruck;
 
 import android.opengl.GLES20;
 
-// Shader simple: iluminación por vértice (barata para GPU viejas)
+// Shader simple: iluminación y niebla por vértice (barato para GPU viejas)
 public class ShaderProgram {
     private static final String VERTEX =
             "uniform mat4 uMvp;\n" +
             "uniform mat4 uModel;\n" +
             "uniform vec3 uLight;\n" +
+            "uniform vec3 uCam;\n" +
+            "uniform vec3 uFogColor;\n" +
+            "uniform vec2 uFog;\n" +
             "attribute vec3 aPos;\n" +
             "attribute vec3 aNormal;\n" +
             "attribute vec3 aColor;\n" +
@@ -15,7 +18,10 @@ public class ShaderProgram {
             "void main() {\n" +
             "  vec3 n = normalize((uModel * vec4(aNormal, 0.0)).xyz);\n" +
             "  float d = max(dot(n, uLight), 0.0);\n" +
-            "  vColor = aColor * (0.45 + 0.55 * d);\n" +
+            "  vec3 lit = aColor * (0.45 + 0.55 * d);\n" +
+            "  vec3 wp = (uModel * vec4(aPos, 1.0)).xyz;\n" +
+            "  float f = clamp((length(wp - uCam) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);\n" +
+            "  vColor = mix(lit, uFogColor, f);\n" +
             "  gl_Position = uMvp * vec4(aPos, 1.0);\n" +
             "}\n";
 
@@ -28,7 +34,7 @@ public class ShaderProgram {
 
     public final int program;
     public final int aPos, aNormal, aColor;
-    public final int uMvp, uModel, uLight;
+    public final int uMvp, uModel, uLight, uCam, uFogColor, uFog;
 
     public ShaderProgram() {
         int vs = compile(GLES20.GL_VERTEX_SHADER, VERTEX);
@@ -54,6 +60,9 @@ public class ShaderProgram {
         uMvp = GLES20.glGetUniformLocation(program, "uMvp");
         uModel = GLES20.glGetUniformLocation(program, "uModel");
         uLight = GLES20.glGetUniformLocation(program, "uLight");
+        uCam = GLES20.glGetUniformLocation(program, "uCam");
+        uFogColor = GLES20.glGetUniformLocation(program, "uFogColor");
+        uFog = GLES20.glGetUniformLocation(program, "uFog");
     }
 
     private static int compile(int type, String src) {

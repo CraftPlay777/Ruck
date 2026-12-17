@@ -6,11 +6,12 @@ public class InputState {
     private float moveX, moveY;
     private float lookDX, lookDY;
 
-    // Datos solo para dibujar el joystick y los FPS
+    // Datos solo para dibujar el joystick, el minimapa y los FPS
     public volatile boolean joyActive;
     public volatile float joyCx, joyCy, joyKx, joyKy;
     public volatile float joyRadius = 120f;
     public volatile int fps;
+    public volatile float px, pz, ph;
 
     public void setMove(float x, float y) {
         synchronized (lock) {

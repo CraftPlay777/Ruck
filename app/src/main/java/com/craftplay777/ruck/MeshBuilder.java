@@ -3,11 +3,19 @@ package com.craftplay777.ruck;
 import java.util.Arrays;
 
 // Arma mallas en CPU. Formato por vértice: posición(3) + normal(3) + color(3)
+// Se puede reutilizar con reset() para no generar basura al cargar chunks
 public class MeshBuilder {
-    public float[] verts = new float[9 * 256];
-    public short[] idx = new short[6 * 128];
+    private static final int MAX_VERTS = 65532;   // límite de índices de 16 bits
+
+    public float[] verts = new float[9 * 1024];
+    public short[] idx = new short[6 * 512];
     public int vCount = 0;
     public int iCount = 0;
+
+    public void reset() {
+        vCount = 0;
+        iCount = 0;
+    }
 
     private void vertex(float x, float y, float z, float nx, float ny, float nz,
                         float r, float g, float b) {
@@ -34,6 +42,7 @@ public class MeshBuilder {
                       float dx, float dy, float dz,
                       float nx, float ny, float nz,
                       float r, float g, float b) {
+        if (vCount + 4 > MAX_VERTS) return;
         if (iCount + 6 > idx.length) {
             idx = Arrays.copyOf(idx, idx.length * 2);
         }
@@ -48,12 +57,6 @@ public class MeshBuilder {
         idx[iCount++] = (short) base;
         idx[iCount++] = (short) (base + 2);
         idx[iCount++] = (short) (base + 3);
-    }
-
-    // Piso plano mirando hacia arriba
-    public void addTopQuad(float x0, float z0, float x1, float z1, float y,
-                           float r, float g, float b) {
-        quad(x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0, 0, 1, 0, r, g, b);
     }
 
     // Cuadrilátero con la normal calculada a partir de los vértices
@@ -72,21 +75,63 @@ public class MeshBuilder {
             nx /= len;
             ny /= len;
             nz /= len;
+        } else {
+            nx = 0f;
+            ny = 1f;
+            nz = 0f;
         }
         quad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, ny, nz, r, g, b);
     }
 
-    // Tronco de pirámide centrado en x=0, z=0. Base en y0 (más baja) y tapa en y1
-    // bhx/bhz y thx/thz son las mitades del ancho y del fondo (base y tapa)
+    // Piso plano mirando hacia arriba
+    public void addTopQuad(float x0, float z0, float x1, float z1, float y,
+                           float r, float g, float b) {
+        if (x1 - x0 < 0.001f || z1 - z0 < 0.001f) return;
+        quad(x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0, 0, 1, 0, r, g, b);
+    }
+
+    // Pared vertical en el plano z=const. u va a lo largo de x. sign: +1 mira a +Z, -1 mira a -Z
+    public void addFaceZ(float u0, float u1, float y0, float y1, float z, int sign,
+                         float r, float g, float b) {
+        if (u1 - u0 < 0.001f || y1 - y0 < 0.001f) return;
+        if (sign > 0) {
+            quad(u0, y0, z, u1, y0, z, u1, y1, z, u0, y1, z, 0, 0, 1, r, g, b);
+        } else {
+            quad(u1, y0, z, u0, y0, z, u0, y1, z, u1, y1, z, 0, 0, -1, r, g, b);
+        }
+    }
+
+    // Pared vertical en el plano x=const. u va a lo largo de z. sign: +1 mira a +X, -1 mira a -X
+    public void addFaceX(float u0, float u1, float y0, float y1, float x, int sign,
+                         float r, float g, float b) {
+        if (u1 - u0 < 0.001f || y1 - y0 < 0.001f) return;
+        if (sign > 0) {
+            quad(x, y0, u0, x, y1, u0, x, y1, u1, x, y0, u1, 1, 0, 0, r, g, b);
+        } else {
+            quad(x, y0, u0, x, y0, u1, x, y1, u1, x, y1, u0, -1, 0, 0, r, g, b);
+        }
+    }
+
+    // Tronco de pirámide centrado en x=0, z=0
     public void addFrustum(float y0, float bhx, float bhz,
                            float y1, float thx, float thz,
                            float r, float g, float b) {
-        quadAuto(-thx, y1, -thz, -thx, y1, thz, thx, y1, thz, thx, y1, -thz, r, g, b);   // arriba
-        quadAuto(-bhx, y0, -bhz, bhx, y0, -bhz, bhx, y0, bhz, -bhx, y0, bhz, r, g, b);   // abajo
-        quadAuto(bhx, y0, -bhz, thx, y1, -thz, thx, y1, thz, bhx, y0, bhz, r, g, b);     // +X
-        quadAuto(-bhx, y0, -bhz, -bhx, y0, bhz, -thx, y1, thz, -thx, y1, -thz, r, g, b); // -X
-        quadAuto(-bhx, y0, bhz, bhx, y0, bhz, thx, y1, thz, -thx, y1, thz, r, g, b);     // +Z
-        quadAuto(bhx, y0, -bhz, -bhx, y0, -bhz, -thx, y1, -thz, thx, y1, -thz, r, g, b); // -Z
+        addFrustumAt(0f, 0f, y0, bhx, bhz, y1, thx, thz, r, g, b);
+    }
+
+    // Tronco de pirámide centrado en (cx, cz). Base en y0 (más baja) y tapa en y1
+    // bhx/bhz y thx/thz son las mitades del ancho y del fondo (base y tapa)
+    public void addFrustumAt(float cx, float cz, float y0, float bhx, float bhz,
+                             float y1, float thx, float thz,
+                             float r, float g, float b) {
+        float bx0 = cx - bhx, bx1 = cx + bhx, bz0 = cz - bhz, bz1 = cz + bhz;
+        float tx0 = cx - thx, tx1 = cx + thx, tz0 = cz - thz, tz1 = cz + thz;
+        quadAuto(tx0, y1, tz0, tx0, y1, tz1, tx1, y1, tz1, tx1, y1, tz0, r, g, b);   // arriba
+        quadAuto(bx0, y0, bz0, bx1, y0, bz0, bx1, y0, bz1, bx0, y0, bz1, r, g, b);   // abajo
+        quadAuto(bx1, y0, bz0, tx1, y1, tz0, tx1, y1, tz1, bx1, y0, bz1, r, g, b);   // +X
+        quadAuto(bx0, y0, bz0, bx0, y0, bz1, tx0, y1, tz1, tx0, y1, tz0, r, g, b);   // -X
+        quadAuto(bx0, y0, bz1, bx1, y0, bz1, tx1, y1, tz1, tx0, y1, tz1, r, g, b);   // +Z
+        quadAuto(bx1, y0, bz0, bx0, y0, bz0, tx0, y1, tz0, tx1, y1, tz0, r, g, b);   // -Z
     }
 
     // Caja entre dos esquinas

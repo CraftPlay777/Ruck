@@ -18,7 +18,9 @@ public class GameRenderer implements GLSurfaceView.Renderer {
     private final ThirdPersonCamera camera = new ThirdPersonCamera();
 
     private ShaderProgram shader;
-    private Mesh ground, walls, upper, arm, leg;
+    private final CityWorld world = new CityWorld();
+    private final Frustum frustum = new Frustum();
+    private Mesh upper, arm, leg;
 
     private final float[] proj = new float[16];
     private final float[] view = new float[16];
@@ -50,10 +52,11 @@ public class GameRenderer implements GLSurfaceView.Renderer {
         shader = new ShaderProgram();
         GLES20.glUseProgram(shader.program);
         GLES20.glUniform3f(shader.uLight, 0.37f, 0.84f, 0.28f);
+        GLES20.glUniform3f(shader.uFogColor, 0.53f, 0.81f, 0.92f);
+        GLES20.glUniform2f(shader.uFog, CityWorld.FOG_START, CityWorld.FOG_END);
 
-        ground = new Mesh(World.buildGround());
-        walls = new Mesh(World.buildWalls());
         buildCharacter();
+        world.preload(player.x, player.z, 120f);
 
         lastNanos = System.nanoTime();
         fpsStart = lastNanos;
@@ -104,7 +107,7 @@ public class GameRenderer implements GLSurfaceView.Renderer {
     public void onSurfaceChanged(GL10 gl, int width, int height) {
         if (height == 0) height = 1;
         GLES20.glViewport(0, 0, width, height);
-        Matrix.perspectiveM(proj, 0, 60f, (float) width / height, 0.1f, 120f);
+        Matrix.perspectiveM(proj, 0, 60f, (float) width / height, 0.3f, 220f);
     }
 
     @Override
@@ -114,22 +117,35 @@ public class GameRenderer implements GLSurfaceView.Renderer {
         lastNanos = now;
         if (dt > 0.05f) dt = 0.05f;
 
-        // Entrada
+        // Entrada y movimiento
         input.consumeLook(look);
         camera.rotate(look[0], look[1]);
         input.readMove(move);
         player.update(dt, move[0], move[1], camera.yaw);
+        world.collide(player, 0.35f);
+        float gy = CityWorld.groundY(player.x, player.z);
+        player.y += (gy - player.y) * Math.min(1f, dt * 25f);
+
+        // Ciudad: cargar y descargar chunks
+        world.update(player.x, player.z);
 
         // Cámara
-        camera.getView(view, player.x, player.z);
+        camera.getView(view, player.x, player.y, player.z, dt, world);
         Matrix.multiplyMM(vp, 0, proj, 0, view, 0);
+        frustum.set(vp);
+
+        input.px = player.x;
+        input.pz = player.z;
+        input.ph = player.heading;
 
         // Dibujo
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
         GLES20.glUseProgram(shader.program);
+        GLES20.glUniform3f(shader.uCam, camera.ex, camera.ey, camera.ez);
 
-        drawMesh(ground, identity);
-        drawMesh(walls, identity);
+        GLES20.glUniformMatrix4fv(shader.uMvp, 1, false, vp, 0);
+        GLES20.glUniformMatrix4fv(shader.uModel, 1, false, identity, 0);
+        world.draw(shader, frustum, camera.ex, camera.ez);
         drawCharacter();
 
         // FPS
@@ -145,7 +161,7 @@ public class GameRenderer implements GLSurfaceView.Renderer {
     // Función 4: arma el personaje con sus 4 articulaciones (2 caderas y 2 hombros)
     private void drawCharacter() {
         Matrix.setIdentityM(body, 0);
-        Matrix.translateM(body, 0, player.x, 0f, player.z);
+        Matrix.translateM(body, 0, player.x, player.y, player.z);
         Matrix.rotateM(body, 0, -player.getHeadingDegrees(), 0f, 1f, 0f);
 
         // El torso se inclina hacia adelante al correr

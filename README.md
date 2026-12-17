@@ -4,13 +4,17 @@ Juego 3D de mundo abierto para Android de gama baja (ARM32, 2 GB de RAM, OpenGL 
 
 Paquete: com.craftplay777.ruck
 
-## Versión 0.2.2
-- Mundo 3D pequeño y vacío (piso 60x60 con muro bajo)
-- Personaje low poly más humano, con 4 articulaciones (2 piernas y 2 brazos)
-- El personaje siempre corre: arranca a 6 m/s y acelera hasta 10 m/s en unos 5 segundos
-- Cámara en tercera persona; al girar la vista el personaje se orienta hacia donde mira la cámara
-- Joystick flotante a la izquierda, arrastrar a la derecha para girar la vista
-- Contador de FPS en pantalla
+## Versión 0.3.0 (beta)
+- Ciudad Rechaña de 1232 x 808 m generada por código:
+  - Centro (oeste): edificios de 2 a 8 pisos con locales y toldos
+  - Avenida doble en el medio, con cantero, árboles y faroles
+  - Barrio (este): casas bajas con cerco, portón, techo y jardín
+- Chunks de 100 m que se cargan y descargan según la distancia
+- Culling por distancia y por campo de visión, niebla para ocultar el límite
+- Colisiones con edificios, casas, cercos, árboles y faroles
+- La cámara se acerca si queda dentro de un edificio
+- Minimapa y nombre de la zona
+- Personaje con 4 articulaciones que siempre corre (6 a 10 m/s)
 
 ## Compilar
 Al subir a GitHub, Actions genera el APK en la pestaña Actions > Build APK > Artifacts (Ruck-debug).

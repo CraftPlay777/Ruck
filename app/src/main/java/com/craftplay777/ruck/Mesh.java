@@ -10,30 +10,39 @@ import java.nio.ShortBuffer;
 // Malla guardada en la GPU (VBO + IBO). Después de subirla no queda copia en RAM
 public class Mesh {
     private static final int STRIDE = 9 * 4;
-    private final int vbo;
-    private final int ibo;
+
+    // Buffers de subida compartidos: se crean una sola vez y se reutilizan
+    private static FloatBuffer upF;
+    private static ShortBuffer upS;
+
+    private final int[] ids = new int[2];
     private final int count;
 
+    private static void ensureUploadBuffers() {
+        if (upF == null) {
+            upF = ByteBuffer.allocateDirect(65536 * 9 * 4)
+                    .order(ByteOrder.nativeOrder()).asFloatBuffer();
+            upS = ByteBuffer.allocateDirect(98304 * 2)
+                    .order(ByteOrder.nativeOrder()).asShortBuffer();
+        }
+    }
+
     public Mesh(MeshBuilder b) {
-        FloatBuffer fb = ByteBuffer.allocateDirect(b.vCount * 9 * 4)
-                .order(ByteOrder.nativeOrder()).asFloatBuffer();
-        fb.put(b.verts, 0, b.vCount * 9);
-        fb.position(0);
+        ensureUploadBuffers();
 
-        ShortBuffer sb = ByteBuffer.allocateDirect(b.iCount * 2)
-                .order(ByteOrder.nativeOrder()).asShortBuffer();
-        sb.put(b.idx, 0, b.iCount);
-        sb.position(0);
+        upF.clear();
+        upF.put(b.verts, 0, b.vCount * 9);
+        upF.position(0);
 
-        int[] ids = new int[2];
+        upS.clear();
+        upS.put(b.idx, 0, b.iCount);
+        upS.position(0);
+
         GLES20.glGenBuffers(2, ids, 0);
-        vbo = ids[0];
-        ibo = ids[1];
-
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo);
-        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, b.vCount * 9 * 4, fb, GLES20.GL_STATIC_DRAW);
-        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, ibo);
-        GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, b.iCount * 2, sb, GLES20.GL_STATIC_DRAW);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, ids[0]);
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, b.vCount * 9 * 4, upF, GLES20.GL_STATIC_DRAW);
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, ids[1]);
+        GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, b.iCount * 2, upS, GLES20.GL_STATIC_DRAW);
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0);
 
@@ -41,7 +50,7 @@ public class Mesh {
     }
 
     public void draw(int aPos, int aNormal, int aColor) {
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, ids[0]);
         GLES20.glEnableVertexAttribArray(aPos);
         GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, STRIDE, 0);
         GLES20.glEnableVertexAttribArray(aNormal);
@@ -49,7 +58,12 @@ public class Mesh {
         GLES20.glEnableVertexAttribArray(aColor);
         GLES20.glVertexAttribPointer(aColor, 3, GLES20.GL_FLOAT, false, STRIDE, 24);
 
-        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, ibo);
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, ids[1]);
         GLES20.glDrawElements(GLES20.GL_TRIANGLES, count, GLES20.GL_UNSIGNED_SHORT, 0);
+    }
+
+    // Libera la memoria de la GPU (al descargar un chunk)
+    public void release() {
+        GLES20.glDeleteBuffers(2, ids, 0);
     }
 }

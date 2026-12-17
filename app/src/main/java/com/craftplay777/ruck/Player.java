@@ -8,7 +8,8 @@ public class Player {
     private static final float ACCEL = 0.8f;       // (10 - 6) / 5 s
     private static final float BRAKE = 18f;
 
-    public float x, z;
+    public float x = -10f, z = 60f;   // arranca sobre la avenida
+    public float y;                   // altura del piso (vereda o calle)
     public float heading;       // radianes, 0 = mirando hacia -Z
 
     // Salida para el dibujo (grados)
@@ -45,10 +46,10 @@ public class Player {
         x += dirX * speed * dt;
         z += dirZ * speed * dt;
 
-        if (x > World.LIMIT) x = World.LIMIT;
-        if (x < -World.LIMIT) x = -World.LIMIT;
-        if (z > World.LIMIT) z = World.LIMIT;
-        if (z < -World.LIMIT) z = -World.LIMIT;
+        if (x > CityWorld.MAX_X - 0.5f) x = CityWorld.MAX_X - 0.5f;
+        if (x < CityWorld.MIN_X + 0.5f) x = CityWorld.MIN_X + 0.5f;
+        if (z > CityWorld.MAX_Z - 0.5f) z = CityWorld.MAX_Z - 0.5f;
+        if (z < CityWorld.MIN_Z + 0.5f) z = CityWorld.MIN_Z + 0.5f;
 
         animate(dt);
     }

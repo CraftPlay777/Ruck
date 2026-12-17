@@ -4,6 +4,10 @@ import android.content.Context;
 import android.opengl.GLSurfaceView;
 import android.view.MotionEvent;
 
+import javax.microedition.khronos.egl.EGL10;
+import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.egl.EGLDisplay;
+
 // Vista OpenGL ES 2.0 + controles táctiles
 // Mitad izquierda: joystick flotante. Mitad derecha: arrastrar para girar la cámara
 public class GameView extends GLSurfaceView {
@@ -18,7 +22,7 @@ public class GameView extends GLSurfaceView {
         input.joyRadius = 55f * context.getResources().getDisplayMetrics().density;
 
         setEGLContextClientVersion(2);
-        setEGLConfigChooser(5, 6, 5, 0, 16, 0);   // RGB565 + depth 16: liviano
+        setEGLConfigChooser(new DepthChooser());   // RGB565 + depth 24 (o 16 si no hay)
         setRenderer(new GameRenderer(input));
         setRenderMode(RENDERMODE_CONTINUOUSLY);
     }
@@ -106,6 +110,31 @@ public class GameView extends GLSurfaceView {
             input.setMove(0f, 0f);
         } else if (id == rightId) {
             rightId = -1;
+        }
+    }
+
+    // Elige una config EGL con depth de 24 bits y, si el equipo no la tiene, de 16
+    private static class DepthChooser implements GLSurfaceView.EGLConfigChooser {
+        @Override
+        public EGLConfig chooseConfig(EGL10 egl, EGLDisplay display) {
+            EGLConfig c = pick(egl, display, 24);
+            if (c == null) c = pick(egl, display, 16);
+            if (c == null) throw new IllegalArgumentException("No hay configuración EGL compatible");
+            return c;
+        }
+
+        private EGLConfig pick(EGL10 egl, EGLDisplay display, int depth) {
+            int[] spec = {
+                    EGL10.EGL_RED_SIZE, 5,
+                    EGL10.EGL_GREEN_SIZE, 6,
+                    EGL10.EGL_BLUE_SIZE, 5,
+                    EGL10.EGL_DEPTH_SIZE, depth,
+                    0x3040, 4,                 // EGL_RENDERABLE_TYPE = OpenGL ES 2
+                    EGL10.EGL_NONE};
+            EGLConfig[] cfg = new EGLConfig[1];
+            int[] n = new int[1];
+            egl.eglChooseConfig(display, spec, cfg, 1, n);
+            return n[0] > 0 ? cfg[0] : null;
         }
     }
 }
