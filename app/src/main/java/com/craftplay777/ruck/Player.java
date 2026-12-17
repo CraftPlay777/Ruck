@@ -1,56 +1,79 @@
 package com.craftplay777.ruck;
 
-// Estado del personaje: posición, rumbo y animación de piernas
+// Estado del personaje: posición, rumbo, velocidad y animación
+// El personaje siempre corre: arranca caminando lento y acelera hasta la carrera
 public class Player {
-    public static final float SPEED = 3.5f;        // metros por segundo
-    private static final float WALK_RATE = 9f;     // velocidad del paso
-    private static final float LEG_ANGLE = 40f;    // grados máximos de las piernas
+    public static final float RUN_SPEED = 6.0f;     // metros por segundo
+    private static final float START_SPEED = 1.0f;  // velocidad al arrancar
+    private static final float ACCEL = 2.8f;
+    private static final float BRAKE = 14f;
 
     public float x, z;
-    public float heading;      // radianes, 0 = mirando hacia -Z
+    public float heading;       // radianes, 0 = mirando hacia -Z
+
+    // Salida para el dibujo (grados)
+    public float legAngle, armAngle, lean;
+
+    private float speed;
     private float phase;
-    private float swing;       // 0 = quieto, 1 = caminando
+    private float dirX, dirZ = -1f;
 
     // Función 1: mover al jugador según el joystick y la cámara
     public void update(float dt, float mx, float my, float camYaw) {
         float mag = (float) Math.sqrt(mx * mx + my * my);
-        if (mag > 1f) {
-            mx /= mag;
-            my /= mag;
-            mag = 1f;
-        }
+        boolean moving = mag > 0.01f;
 
-        if (mag > 0.01f) {
+        if (moving) {
             float sy = (float) Math.sin(camYaw);
             float cy = (float) Math.cos(camYaw);
             // adelante = (sin, -cos), derecha = (cos, sin)
             float dx = sy * (-my) + cy * mx;
             float dz = -cy * (-my) + sy * mx;
+            dirX = dx / mag;
+            dirZ = dz / mag;
 
-            x += dx * SPEED * dt;
-            z += dz * SPEED * dt;
+            if (speed < START_SPEED) speed = START_SPEED;
+            speed = Math.min(RUN_SPEED, speed + ACCEL * dt);
 
-            float target = (float) Math.atan2(dx, -dz);
-            float diff = target - heading;
-            while (diff > Math.PI) diff -= 2f * (float) Math.PI;
-            while (diff < -Math.PI) diff += 2f * (float) Math.PI;
-            heading += diff * Math.min(1f, dt * 14f);
-
-            phase += mag * dt * WALK_RATE;
-            if (phase > 2f * (float) Math.PI) phase -= 2f * (float) Math.PI;
+            turnTowards((float) Math.atan2(dirX, -dirZ), dt * 14f);
+        } else {
+            speed = Math.max(0f, speed - BRAKE * dt);
+            // quieto: el personaje gira hacia donde apunta la cámara
+            if (speed < 0.3f) turnTowards(camYaw, dt * 8f);
         }
 
-        float swingTarget = mag > 0.01f ? 1f : 0f;
-        swing += (swingTarget - swing) * Math.min(1f, dt * 10f);
+        x += dirX * speed * dt;
+        z += dirZ * speed * dt;
 
         if (x > World.LIMIT) x = World.LIMIT;
         if (x < -World.LIMIT) x = -World.LIMIT;
         if (z > World.LIMIT) z = World.LIMIT;
         if (z < -World.LIMIT) z = -World.LIMIT;
+
+        animate(dt);
     }
 
-    public float getLegAngle() {
-        return (float) Math.sin(phase) * swing * LEG_ANGLE;
+    private void turnTowards(float target, float amount) {
+        float diff = target - heading;
+        while (diff > Math.PI) diff -= 2f * (float) Math.PI;
+        while (diff < -Math.PI) diff += 2f * (float) Math.PI;
+        heading += diff * Math.min(1f, amount);
+    }
+
+    // Función 2: paso de piernas y brazos según la velocidad
+    private void animate(float dt) {
+        float r = speed / RUN_SPEED;
+        float s1 = Math.min(1f, speed);
+
+        if (speed > 0.01f) {
+            phase += (3.5f + 0.9f * speed) * dt;
+            if (phase > 2f * (float) Math.PI) phase -= 2f * (float) Math.PI;
+        }
+
+        float s = (float) Math.sin(phase);
+        legAngle = s * s1 * (25f + 30f * r);
+        armAngle = s * s1 * (20f + 35f * r);
+        lean = r * 14f;
     }
 
     public float getHeadingDegrees() {

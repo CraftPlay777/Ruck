@@ -4,10 +4,11 @@ Juego 3D de mundo abierto para Android de gama baja (ARM32, 2 GB de RAM, OpenGL 
 
 Paquete: com.craftplay777.ruck
 
-## Versión 0.1
-- Mundo 3D pequeño y vacío (piso 40x40 con muro bajo)
-- Personaje humano con piernas animadas
-- Cámara en tercera persona
+## Versión 0.2
+- Mundo 3D pequeño y vacío (piso 60x60 con muro bajo)
+- Personaje low poly más humano, con 4 articulaciones (2 piernas y 2 brazos)
+- El personaje siempre corre: arranca caminando lento y acelera
+- Cámara en tercera persona; al girar la vista el personaje se orienta hacia donde mira la cámara
 - Joystick flotante a la izquierda, arrastrar a la derecha para girar la vista
 - Contador de FPS en pantalla
 

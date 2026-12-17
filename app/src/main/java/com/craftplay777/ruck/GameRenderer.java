@@ -8,12 +8,17 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 public class GameRenderer implements GLSurfaceView.Renderer {
+    private static final float HIP = 0.90f;        // altura de la cadera
+    private static final float HIP_X = 0.115f;
+    private static final float SHOULDER_X = 0.30f;
+    private static final float SHOULDER_Y = 0.57f; // relativa a la cadera
+
     private final InputState input;
     private final Player player = new Player();
     private final ThirdPersonCamera camera = new ThirdPersonCamera();
 
     private ShaderProgram shader;
-    private Mesh ground, walls, head, torso, arm, leg;
+    private Mesh ground, walls, upper, arm, leg;
 
     private final float[] proj = new float[16];
     private final float[] view = new float[16];
@@ -21,6 +26,7 @@ public class GameRenderer implements GLSurfaceView.Renderer {
     private final float[] mvp = new float[16];
     private final float[] identity = new float[16];
     private final float[] body = new float[16];
+    private final float[] upperM = new float[16];
     private final float[] part = new float[16];
     private final float[] move = new float[2];
     private final float[] look = new float[2];
@@ -54,29 +60,43 @@ public class GameRenderer implements GLSurfaceView.Renderer {
         frames = 0;
     }
 
-    // Función 3: el personaje se arma con cajas simples (pocos polígonos)
+    // Función 3: personaje low poly de 3 mallas (cuerpo, brazo y pierna).
+    // Brazo y pierna se reutilizan para los dos lados
     private void buildCharacter() {
+        float jr = 0.75f, jg = 0.22f, jb = 0.15f;      // campera
+        float sr = 0.88f, sg = 0.68f, sb = 0.55f;      // piel
+        float hr = 0.20f, hg = 0.12f, hb = 0.07f;      // pelo
+        float vr = 0.18f, vg = 0.24f, vb = 0.42f;      // jean
         MeshBuilder b;
 
+        // Cuerpo: cinturón, torso, hombros, cuello, cabeza
         b = new MeshBuilder();
-        b.addBox(-0.28f, 0f, -0.14f, 0.28f, 0.65f, 0.14f, 0.85f, 0.30f, 0.15f);
-        torso = new Mesh(b);
+        b.addBox(-0.185f, 0f, -0.12f, 0.185f, 0.07f, 0.12f, 0.10f, 0.10f, 0.12f);
+        b.addFrustum(0.07f, 0.18f, 0.115f, 0.55f, 0.25f, 0.14f, jr, jg, jb);
+        b.addFrustum(0.55f, 0.25f, 0.14f, 0.63f, 0.12f, 0.09f, jr, jg, jb);
+        b.addFrustum(0.63f, 0.05f, 0.05f, 0.69f, 0.045f, 0.045f, sr, sg, sb);
+        b.addFrustum(0.67f, 0.075f, 0.085f, 0.85f, 0.10f, 0.11f, sr, sg, sb);
+        b.addFrustum(0.82f, 0.105f, 0.115f, 0.89f, 0.095f, 0.105f, hr, hg, hb);
+        b.addBox(-0.095f, 0.70f, 0.08f, 0.095f, 0.86f, 0.115f, hr, hg, hb);
+        b.addBox(-0.060f, 0.77f, -0.106f, -0.025f, 0.80f, -0.098f, 0.06f, 0.06f, 0.06f);
+        b.addBox(0.025f, 0.77f, -0.106f, 0.060f, 0.80f, -0.098f, 0.06f, 0.06f, 0.06f);
+        b.addBox(-0.012f, 0.72f, -0.115f, 0.012f, 0.77f, -0.098f, 0.80f, 0.60f, 0.48f);
+        upper = new Mesh(b);
 
+        // Brazo: hombro, brazo, antebrazo y mano (pivote en el hombro)
         b = new MeshBuilder();
-        b.addBox(-0.15f, 0f, -0.15f, 0.15f, 0.30f, 0.15f, 0.93f, 0.76f, 0.62f);
-        b.addBox(-0.09f, 0.16f, -0.16f, -0.04f, 0.21f, -0.15f, 0.08f, 0.08f, 0.08f);
-        b.addBox(0.04f, 0.16f, -0.16f, 0.09f, 0.21f, -0.15f, 0.08f, 0.08f, 0.08f);
-        b.addBox(-0.16f, 0.27f, -0.16f, 0.16f, 0.34f, 0.16f, 0.25f, 0.15f, 0.08f);
-        head = new Mesh(b);
-
-        b = new MeshBuilder();
-        b.addBox(-0.07f, -0.45f, -0.08f, 0.07f, 0f, 0.08f, 0.85f, 0.30f, 0.15f);
-        b.addBox(-0.07f, -0.62f, -0.08f, 0.07f, -0.45f, 0.08f, 0.93f, 0.76f, 0.62f);
+        b.addBox(-0.065f, -0.02f, -0.065f, 0.065f, 0.05f, 0.065f, jr, jg, jb);
+        b.addFrustum(-0.28f, 0.05f, 0.05f, 0f, 0.06f, 0.06f, jr, jg, jb);
+        b.addFrustum(-0.46f, 0.04f, 0.04f, -0.28f, 0.05f, 0.05f, jr, jg, jb);
+        b.addFrustum(-0.58f, 0.035f, 0.04f, -0.46f, 0.04f, 0.045f, sr, sg, sb);
         arm = new Mesh(b);
 
+        // Pierna: muslo, pantorrilla y zapatilla (pivote en la cadera)
         b = new MeshBuilder();
-        b.addBox(-0.11f, -0.72f, -0.12f, 0.11f, 0f, 0.12f, 0.15f, 0.20f, 0.45f);
-        b.addBox(-0.12f, -0.80f, -0.20f, 0.12f, -0.72f, 0.12f, 0.10f, 0.10f, 0.10f);
+        b.addFrustum(-0.46f, 0.085f, 0.095f, 0f, 0.115f, 0.12f, vr, vg, vb);
+        b.addFrustum(-0.84f, 0.07f, 0.08f, -0.46f, 0.085f, 0.095f, vr, vg, vb);
+        b.addBox(-0.08f, -0.89f, -0.20f, 0.08f, -0.84f, 0.09f, 0.15f, 0.15f, 0.17f);
+        b.addBox(-0.085f, -0.90f, -0.205f, 0.085f, -0.89f, 0.095f, 0.92f, 0.92f, 0.92f);
         leg = new Mesh(b);
     }
 
@@ -84,7 +104,7 @@ public class GameRenderer implements GLSurfaceView.Renderer {
     public void onSurfaceChanged(GL10 gl, int width, int height) {
         if (height == 0) height = 1;
         GLES20.glViewport(0, 0, width, height);
-        Matrix.perspectiveM(proj, 0, 60f, (float) width / height, 0.1f, 100f);
+        Matrix.perspectiveM(proj, 0, 60f, (float) width / height, 0.1f, 120f);
     }
 
     @Override
@@ -122,22 +142,30 @@ public class GameRenderer implements GLSurfaceView.Renderer {
         }
     }
 
+    // Función 4: arma el personaje con sus 4 articulaciones (2 caderas y 2 hombros)
     private void drawCharacter() {
         Matrix.setIdentityM(body, 0);
         Matrix.translateM(body, 0, player.x, 0f, player.z);
         Matrix.rotateM(body, 0, -player.getHeadingDegrees(), 0f, 1f, 0f);
 
-        float a = player.getLegAngle();
-        drawPart(leg, -0.12f, 0.80f, 0f, a);
-        drawPart(leg, 0.12f, 0.80f, 0f, -a);
-        drawPart(torso, 0f, 0.80f, 0f, 0f);
-        drawPart(arm, -0.35f, 1.43f, 0f, 0f);
-        drawPart(arm, 0.35f, 1.43f, 0f, 0f);
-        drawPart(head, 0f, 1.45f, 0f, 0f);
+        // El torso se inclina hacia adelante al correr
+        System.arraycopy(body, 0, upperM, 0, 16);
+        Matrix.translateM(upperM, 0, 0f, HIP, 0f);
+        Matrix.rotateM(upperM, 0, -player.lean, 1f, 0f, 0f);
+
+        float la = player.legAngle;
+        float aa = player.armAngle;
+
+        // Piernas y brazos van en oposición
+        drawPart(body, leg, -HIP_X, HIP, 0f, la);
+        drawPart(body, leg, HIP_X, HIP, 0f, -la);
+        drawPart(upperM, upper, 0f, 0f, 0f, 0f);
+        drawPart(upperM, arm, -SHOULDER_X, SHOULDER_Y, 0f, -aa);
+        drawPart(upperM, arm, SHOULDER_X, SHOULDER_Y, 0f, aa);
     }
 
-    private void drawPart(Mesh m, float ox, float oy, float oz, float rotX) {
-        System.arraycopy(body, 0, part, 0, 16);
+    private void drawPart(float[] base, Mesh m, float ox, float oy, float oz, float rotX) {
+        System.arraycopy(base, 0, part, 0, 16);
         Matrix.translateM(part, 0, ox, oy, oz);
         if (rotX != 0f) Matrix.rotateM(part, 0, rotX, 1f, 0f, 0f);
         drawMesh(m, part);

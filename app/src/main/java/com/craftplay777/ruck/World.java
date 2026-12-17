@@ -2,7 +2,7 @@ package com.craftplay777.ruck;
 
 // Mundo pequeño y vacío: piso de 40x40 con baldosas y un muro bajo alrededor
 public class World {
-    public static final int TILES = 20;
+    public static final int TILES = 30;
     public static final float TILE_SIZE = 2f;
     public static final float HALF = TILES * TILE_SIZE / 2f;   // 20
     public static final float LIMIT = HALF - 0.5f;             // límite de movimiento

@@ -43,7 +43,7 @@ public class HudView extends View {
             c.drawCircle(cx, cy, r, ring);
         }
 
-        c.drawText("RUCK v0.1  |  FPS: " + input.fps, 12f * density, 24f * density, text);
+        c.drawText("RUCK v0.2  |  FPS: " + input.fps, 12f * density, 24f * density, text);
 
         if (input.joyActive) {
             postInvalidateOnAnimation();
