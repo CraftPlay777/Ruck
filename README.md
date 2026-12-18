@@ -4,7 +4,14 @@ Juego 3D de mundo abierto para Android de gama baja (ARM32, 2 GB de RAM, OpenGL 
 
 Paquete: com.craftplay777.ruck
 
-## Versión 0.4.1 (beta)
+## Versión 0.5.0 (beta)
+- Texturas de fotos reales: asfalto, tierra, cemento, ladrillo, revoque, chapa, pasto y madera (assets/tex)
+- Se proyectan solas según la cara (no hacen falta coordenadas UV) y se tiñen con la paleta de cada edificio
+- Si el equipo no puede con las texturas, o los FPS bajan de 40 por unos segundos, el juego sigue con colores lisos
+- Sin autos en el mapa
+- tools/hacer_texturas.py arma las texturas a partir de las fotos originales
+
+## Versión 0.4.1
 Ciudad Rechaña de 1232 x 808 m generada por código.
 
 - Centro (oeste): calles de asfalto, edificios bajos (1 a 5 pisos) de varias formas (caja, podio con torre, en L, casa-comercio con techo a dos aguas), separados entre sí, con lotes baldíos, pasajes, estacionamientos y playones de cemento, plaza con fuente, iglesia y parque con laguna

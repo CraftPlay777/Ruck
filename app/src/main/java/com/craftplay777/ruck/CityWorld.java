@@ -1,5 +1,7 @@
 package com.craftplay777.ruck;
 
+import android.opengl.GLES20;
+
 import java.util.Arrays;
 import java.util.Random;
 
@@ -40,6 +42,17 @@ public class CityWorld {
     private static final int SIDE_S = 0, SIDE_N = 1, SIDE_W = 2, SIDE_E = 3;
     private static final int FENCE_WIRE = 0, FENCE_WALL = 1;
     private static final float FLOOR_H = 3.2f, SHOP_H = 4.2f;
+
+    // Materiales: cada uno va en su propia malla dentro del chunk. M_PLAIN usa solo color por vértice
+    private static final int M_PLAIN = 0, M_ASFALTO = 1, M_TIERRA = 2, M_CEMENTO = 3, M_LADRILLO = 4,
+            M_REVOQUE = 5, M_CHAPA = 6, M_CHAPA_Y = 7, M_PASTO = 8, M_MADERA = 9, M_COUNT = 10;
+    // Textura de cada material (posición en Textures.FILES), metros por baldosa (solo 1, 2 o 4 para que
+    // las baldosas coincidan entre chunks), girar UV, cuánto detalle toma de la foto y cuánto su color
+    private static final int[] MAT_TEX = {-1, 0, 1, 2, 3, 4, 5, 5, 6, 7};
+    private static final float[] MAT_SIZE = {1f, 2f, 4f, 4f, 2f, 4f, 2f, 2f, 2f, 2f};
+    private static final float[] MAT_SWAP = {0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f};
+    private static final float[] MAT_DETAIL = {0f, 0.85f, 0.80f, 0.80f, 1.0f, 0.90f, 1.0f, 1.0f, 0.90f, 0.90f};
+    private static final float[] MAT_REAL = {0f, 0.35f, 0.55f, 0.40f, 0.70f, 0.0f, 0.25f, 0.25f, 0.50f, 0.50f};
 
     // Paleta
     private static final float[][] FACADE = {
@@ -93,14 +106,11 @@ public class CityWorld {
     private static final float[] CONC_A = {0.60f, 0.60f, 0.58f};
     private static final float[] CONC_B = {0.55f, 0.55f, 0.53f};
     private static final float[] BLACKW = {0.04f, 0.04f, 0.05f};
-    private static final float[][] CAR_COLORS = {
-            {0.75f, 0.15f, 0.15f}, {0.15f, 0.30f, 0.65f}, {0.85f, 0.85f, 0.88f},
-            {0.12f, 0.12f, 0.14f}, {0.55f, 0.58f, 0.60f}, {0.80f, 0.70f, 0.20f}};
     private static final float[] TMP = new float[3];
     private static final float[] DIRT_V = {-0.03f, 0f, 0.025f, -0.015f};
 
     public static class Chunk {
-        public Mesh mesh;
+        public Mesh[] meshes = new Mesh[M_COUNT];
         public float[] col;          // colisiones: minX, minZ, maxX, maxZ por rectángulo
         public int colCount;
         public float[] br;           // puentes sobre las cunetas (mismo formato)
@@ -114,7 +124,25 @@ public class CityWorld {
     private final Chunk[][] chunks = new Chunk[COLS][ROWS];
 
     // Estado compartido de la generación (se usa solo desde el hilo de OpenGL)
-    private static final MeshBuilder B = new MeshBuilder();
+    private static final MeshBuilder[] MB = new MeshBuilder[M_COUNT];
+    private static MeshBuilder B;                 // malla del material actual
+    private static int curWall = M_REVOQUE;       // material de las paredes que se están armando
+    private static final int CAR_SEQ = 6;
+    static {
+        for (int i = 0; i < M_COUNT; i++) MB[i] = new MeshBuilder();
+        B = MB[M_PLAIN];
+    }
+
+    private static void use(int m) {
+        B = MB[m];
+    }
+
+    private static boolean isBrick(float[] c) {
+        for (int i = 0; i < BRICK.length; i++) {
+            if (BRICK[i] == c) return true;
+        }
+        return false;
+    }
     private static float[] colBuf = new float[4096];
     private static int colN;
     private static float[] brBuf = new float[256];
@@ -252,7 +280,9 @@ public class CityWorld {
                 Chunk ch = chunks[c][r];
                 if (ch != null) {
                     if (d2 > UNLOAD_R * UNLOAD_R) {
-                        ch.mesh.release();
+                        for (int m = 0; m < M_COUNT; m++) {
+                            if (ch.meshes[m] != null) ch.meshes[m].release();
+                        }
                         chunks[c][r] = null;
                     }
                 } else if (d2 <= best) {
@@ -286,9 +316,13 @@ public class CityWorld {
         return n;
     }
 
-    // Función 3: dibuja solo los chunks cercanos y dentro del campo de visión
-    public int draw(ShaderProgram sh, Frustum fr, float camX, float camZ) {
-        int drawn = 0;
+    private final Chunk[] vis = new Chunk[COLS * ROWS];
+    private int visN;
+
+    // Función 3: elige los chunks visibles (cerca y dentro del campo de visión) y dibuja las partes lisas.
+    // Con includeTex dibuja también las partes con textura usando solo su color (sin texturas)
+    public int drawPlain(ShaderProgram sh, Frustum fr, float camX, float camZ, boolean includeTex) {
+        visN = 0;
         float maxD2 = FOG_END * FOG_END;
         for (int c = 0; c < COLS; c++) {
             for (int r = 0; r < ROWS; r++) {
@@ -298,11 +332,39 @@ public class CityWorld {
                 float dz = Math.max(Math.max(ch.z0 - camZ, 0f), camZ - ch.z1);
                 if (dx * dx + dz * dz > maxD2) continue;
                 if (!fr.sphereVisible(ch.cx, ch.cy, ch.cz, ch.radius)) continue;
-                ch.mesh.draw(sh.aPos, sh.aNormal, sh.aColor);
-                drawn++;
+                vis[visN++] = ch;
             }
         }
-        return drawn;
+        for (int i = 0; i < visN; i++) {
+            Chunk ch = vis[i];
+            for (int m = 0; m < M_COUNT; m++) {
+                if (m != M_PLAIN && !includeTex) continue;
+                if (ch.meshes[m] != null) ch.meshes[m].draw(sh.aPos, sh.aNormal, sh.aColor);
+            }
+        }
+        return visN;
+    }
+
+    // Función 4: dibuja las partes con textura, un material por vez (así se cambia de textura pocas veces)
+    public void drawTextured(ShaderProgram sh, Textures tx) {
+        for (int m = 1; m < M_COUNT; m++) {
+            boolean any = false;
+            for (int i = 0; i < visN && !any; i++) {
+                if (vis[i].meshes[m] != null) any = true;
+            }
+            if (!any) continue;
+            int t = MAT_TEX[m];
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tx.ids[t]);
+            GLES20.glUniform2f(sh.uUv, 1f / MAT_SIZE[m], MAT_SWAP[m]);
+            GLES20.glUniform3f(sh.uInvAvg, tx.invAvg[t][0], tx.invAvg[t][1], tx.invAvg[t][2]);
+            GLES20.glUniform2f(sh.uMat, MAT_DETAIL[m], MAT_REAL[m]);
+            for (int i = 0; i < visN; i++) {
+                Chunk ch = vis[i];
+                if (ch.meshes[m] == null) continue;
+                GLES20.glUniform3f(sh.uOrigin, ch.x0, 0f, ch.z0);
+                ch.meshes[m].draw(sh.aPos, sh.aNormal, sh.aColor);
+            }
+        }
     }
 
     // ---------- Colisiones ----------
@@ -369,7 +431,9 @@ public class CityWorld {
 
     private Chunk generate(int c, int r) {
         float x0 = colX0(c), x1 = colX1(c), z0 = rowZ0(r), z1 = rowZ1(r);
-        B.reset();
+        for (int m = 0; m < M_COUNT; m++) MB[m].reset();
+        B = MB[M_PLAIN];
+        curWall = M_REVOQUE;
         colN = 0;
         brN = 0;
         lagOn = false;
@@ -380,7 +444,9 @@ public class CityWorld {
         buildBoundary(c, r, x0, x1, z0, z1);
 
         Chunk ch = new Chunk();
-        ch.mesh = new Mesh(B);
+        for (int m = 0; m < M_COUNT; m++) {
+            if (MB[m].iCount > 0) ch.meshes[m] = new Mesh(MB[m]);
+        }
         ch.col = Arrays.copyOf(colBuf, colN * 4);
         ch.colCount = colN;
         ch.br = Arrays.copyOf(brBuf, brN * 4);
@@ -450,6 +516,7 @@ public class CityWorld {
 
     // Calle de tierra: parches de 8 m con tonos apenas distintos
     private static void dirtRect(float xa, float za, float xb, float zb) {
+        use(M_TIERRA);
         for (float x = xa; x < xb - 0.01f; x += 8f) {
             for (float z = za; z < zb - 0.01f; z += 8f) {
                 int k = (((int) Math.floor(x / 8f)) * 31 + ((int) Math.floor(z / 8f)) * 17) & 3;
@@ -458,11 +525,13 @@ public class CityWorld {
                         DIRT[0] + v, DIRT[1] + v, DIRT[2] + v);
             }
         }
+        use(M_PLAIN);
     }
 
     // Calle con eje en X: asfalto y línea central discontinua
     private static void roadAlongX(float xa, float xb, float z0, float w, float lineA, float lineB) {
         float zc = z0 + w * 0.5f, h = 0.08f;
+        use(M_ASFALTO);
         B.addTopQuad(xa, z0, xb, zc - h, 0f, ASPHALT[0], ASPHALT[1], ASPHALT[2]);
         B.addTopQuad(xa, zc + h, xb, z0 + w, 0f, ASPHALT[0], ASPHALT[1], ASPHALT[2]);
         if (lineA > xa) B.addTopQuad(xa, zc - h, lineA, zc + h, 0f, ASPHALT[0], ASPHALT[1], ASPHALT[2]);
@@ -470,29 +539,44 @@ public class CityWorld {
         boolean dash = true;
         for (float x = lineA; x < lineB - 0.01f; x += 3f) {
             float xe = Math.min(x + 3f, lineB);
-            float[] col = dash ? LINE : ASPHALT;
-            B.addTopQuad(x, zc - h, xe, zc + h, 0f, col[0], col[1], col[2]);
+            if (dash) {
+                use(M_PLAIN);
+                B.addTopQuad(x, zc - h, xe, zc + h, 0f, LINE[0], LINE[1], LINE[2]);
+            } else {
+                use(M_ASFALTO);
+                B.addTopQuad(x, zc - h, xe, zc + h, 0f, ASPHALT[0], ASPHALT[1], ASPHALT[2]);
+            }
             dash = !dash;
         }
+        use(M_PLAIN);
     }
 
     // Calle con eje en Z
     private static void roadAlongZ(float x0, float w, float za, float zb) {
         float xc = x0 + w * 0.5f, h = 0.08f;
+        use(M_ASFALTO);
         B.addTopQuad(x0, za, xc - h, zb, 0f, ASPHALT[0], ASPHALT[1], ASPHALT[2]);
         B.addTopQuad(xc + h, za, x0 + w, zb, 0f, ASPHALT[0], ASPHALT[1], ASPHALT[2]);
         boolean dash = true;
         for (float z = za; z < zb - 0.01f; z += 3f) {
             float ze = Math.min(z + 3f, zb);
-            float[] col = dash ? LINE : ASPHALT;
-            B.addTopQuad(xc - h, z, xc + h, ze, 0f, col[0], col[1], col[2]);
+            if (dash) {
+                use(M_PLAIN);
+                B.addTopQuad(xc - h, z, xc + h, ze, 0f, LINE[0], LINE[1], LINE[2]);
+            } else {
+                use(M_ASFALTO);
+                B.addTopQuad(xc - h, z, xc + h, ze, 0f, ASPHALT[0], ASPHALT[1], ASPHALT[2]);
+            }
             dash = !dash;
         }
+        use(M_PLAIN);
     }
 
     private void buildAvenue(float x0, float x1, float z0, float z1, int r, Random rnd) {
         // cruce con la calle este-oeste
+        use(M_ASFALTO);
         B.addTopQuad(x0, z0, x1, z0 + ROAD, 0f, ASPHALT[0], ASPHALT[1], ASPHALT[2]);
+        use(M_PLAIN);
         if (r == ROWS - 1) return;
 
         float za = z0 + ROAD, zb = z1;
@@ -501,11 +585,14 @@ public class CityWorld {
 
         // cantero central
         float y = CURB;
+        use(M_PASTO);
         B.addTopQuad(-4f, za, 4f, zb, y, GRASS[0], GRASS[1], GRASS[2]);
+        use(M_CEMENTO);
         B.addFaceX(za, zb, 0f, y, -4f, -1, CURB_C[0], CURB_C[1], CURB_C[2]);
         B.addFaceX(za, zb, 0f, y, 4f, 1, CURB_C[0], CURB_C[1], CURB_C[2]);
         B.addFaceZ(-4f, 4f, 0f, y, za, -1, CURB_C[0], CURB_C[1], CURB_C[2]);
         B.addFaceZ(-4f, 4f, 0f, y, zb, 1, CURB_C[0], CURB_C[1], CURB_C[2]);
+        use(M_PLAIN);
 
         for (float z = za + 7f; z < zb - 3f; z += 14f) tree(0f, z, CURB, rnd);
         int i = 0;
@@ -554,7 +641,9 @@ public class CityWorld {
             case T_CONCRETE: concrete(rnd); break;
             default:
                 if (city) {
+                    use(M_CEMENTO);
                     B.addTopQuad(ix0, iz0, ix1, iz1, CURB, PATIO[0], PATIO[1], PATIO[2]);
+                    use(M_PLAIN);
                     float d = 24f;
                     cityStrip(SIDE_S, ix0, ix1, rnd);
                     cityStrip(SIDE_N, ix0, ix1, rnd);
@@ -572,6 +661,7 @@ public class CityWorld {
     // Vereda del centro con cordón
     private void cityBand(float bx0, float bx1, float bz0, float bz1) {
         float s = SIDEWALK, y = CURB;
+        use(M_CEMENTO);
         B.addTopQuad(bx0, bz0, bx1, bz0 + s, y, SIDEWALK_C[0], SIDEWALK_C[1], SIDEWALK_C[2]);
         B.addTopQuad(bx0, bz1 - s, bx1, bz1, y, SIDEWALK_C[0], SIDEWALK_C[1], SIDEWALK_C[2]);
         B.addTopQuad(bx0, bz0 + s, bx0 + s, bz1 - s, y, SIDEWALK_C[0], SIDEWALK_C[1], SIDEWALK_C[2]);
@@ -580,6 +670,7 @@ public class CityWorld {
         B.addFaceZ(bx0, bx1, 0f, y, bz1, 1, CURB_C[0], CURB_C[1], CURB_C[2]);
         B.addFaceX(bz0, bz1, 0f, y, bx0, -1, CURB_C[0], CURB_C[1], CURB_C[2]);
         B.addFaceX(bz0, bz1, 0f, y, bx1, 1, CURB_C[0], CURB_C[1], CURB_C[2]);
+        use(M_PLAIN);
     }
 
     // Franja del barrio: cuneta + vereda de tierra con 1 m de cemento al medio
@@ -603,14 +694,18 @@ public class CityWorld {
         float zt = zEdge + dir * TRENCH_W;
         float zc0 = zt + dir * 0.9f, zc1 = zc0 + dir * 1.0f, zv = zEdge + dir * BAND_B;
         float lo = Math.min(zEdge, zt), hi = Math.max(zEdge, zt);
+        use(M_TIERRA);
         topZ(xa, xb, zEdge, zt, TRENCH_Y, TRENCH_BOTTOM);
         B.addFaceZ(xa, xb, TRENCH_Y, 0f, zEdge, dir, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
         B.addFaceZ(xa, xb, TRENCH_Y, BARRIO_Y, zt, -dir, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
         B.addFaceX(lo, hi, TRENCH_Y, 0f, xa, 1, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
         B.addFaceX(lo, hi, TRENCH_Y, 0f, xb, -1, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
         topZ(xa, xb, zt, zc0, BARRIO_Y, VEREDA_T);
+        use(M_CEMENTO);
         topZ(xa, xb, zc0, zc1, BARRIO_Y, CEMENT);
+        use(M_TIERRA);
         topZ(xa, xb, zc1, zv, BARRIO_Y, VEREDA_T);
+        use(M_PLAIN);
     }
 
     // Franja a lo largo de Z entre za y zb. xEdge es el borde de la manzana
@@ -618,14 +713,18 @@ public class CityWorld {
         float xt = xEdge + dir * TRENCH_W;
         float xc0 = xt + dir * 0.9f, xc1 = xc0 + dir * 1.0f, xv = xEdge + dir * BAND_B;
         float lo = Math.min(xEdge, xt), hi = Math.max(xEdge, xt);
+        use(M_TIERRA);
         topX(xEdge, xt, za, zb, TRENCH_Y, TRENCH_BOTTOM);
         B.addFaceX(za, zb, TRENCH_Y, 0f, xEdge, dir, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
         B.addFaceX(za, zb, TRENCH_Y, BARRIO_Y, xt, -dir, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
         B.addFaceZ(lo, hi, TRENCH_Y, BARRIO_Y, za, 1, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
         B.addFaceZ(lo, hi, TRENCH_Y, BARRIO_Y, zb, -1, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
         topX(xt, xc0, za, zb, BARRIO_Y, VEREDA_T);
+        use(M_CEMENTO);
         topX(xc0, xc1, za, zb, BARRIO_Y, CEMENT);
+        use(M_TIERRA);
         topX(xc1, xv, za, zb, BARRIO_Y, VEREDA_T);
+        use(M_PLAIN);
     }
 
     // Puente sobre la cuneta, frente a un portón. wood: madera o cemento
@@ -646,7 +745,9 @@ public class CityWorld {
                 break;
         }
         float[] col = wood ? WOOD : CEMENT;
+        use(wood ? M_MADERA : M_CEMENTO);
         B.addBox(x0, TRENCH_Y + 0.1f, z0, x1, BARRIO_Y, z1, col[0], col[1], col[2]);
+        use(M_PLAIN);
         addBr(x0, z0, x1, z1);
     }
 
@@ -717,6 +818,7 @@ public class CityWorld {
                                     float yb, float fh, float sill, float wh, int n, float wwMax,
                                     float[] wall, float[] glass) {
         float ys = yb + sill, ye = ys + wh, yt = yb + fh;
+        use(curWall);
         wallRect(faceZ, k, sign, u0, u1, yb, ys, wall);
         wallRect(faceZ, k, sign, u0, u1, ye, yt, wall);
         float p = (u1 - u0) / n;
@@ -726,10 +828,13 @@ public class CityWorld {
             float ws = u0 + i * p + (p - ww) * 0.5f;
             float we = ws + ww;
             wallRect(faceZ, k, sign, prev, ws, ys, ye, wall);
+            use(M_PLAIN);
             wallRect(faceZ, k, sign, ws, we, ys, ye, glass);
+            use(curWall);
             prev = we;
         }
         wallRect(faceZ, k, sign, prev, u1, ys, ye, wall);
+        use(M_PLAIN);
     }
 
     // Fachada del lado "side" de una caja (S mira a -Z, N a +Z, W a -X, E a +X)
@@ -747,12 +852,14 @@ public class CityWorld {
     private static void plainFace(int face, float x0, float x1, float z0, float z1,
                                   float y0, float y1, float[] c) {
         if (y1 - y0 < 0.001f) return;
+        use(curWall);
         switch (face) {
             case 0: B.addFaceZ(x0, x1, y0, y1, z0, -1, c[0], c[1], c[2]); break;
             case 1: B.addFaceZ(x0, x1, y0, y1, z1, 1, c[0], c[1], c[2]); break;
             case 2: B.addFaceX(z0, z1, y0, y1, x0, -1, c[0], c[1], c[2]); break;
             default: B.addFaceX(z0, z1, y0, y1, x1, 1, c[0], c[1], c[2]); break;
         }
+        use(M_PLAIN);
     }
 
     // Caja con cuatro paredes lisas (sin la que mira al frente) y sin techo
@@ -860,7 +967,11 @@ public class CityWorld {
             y += FLOOR_H;
         }
         sidesOf(side, x0, x1, z0, z1, yb, y, wall);
-        if (roofMode < 2) B.addTopQuad(x0, z0, x1, z1, y, 0.40f, 0.40f, 0.42f);
+        if (roofMode < 2) {
+            use(M_CEMENTO);
+            B.addTopQuad(x0, z0, x1, z1, y, 0.40f, 0.40f, 0.42f);
+            use(M_PLAIN);
+        }
         if (roofMode == 0) {
             float w = x1 - x0, d = z1 - z0;
             if (w > 7f && d > 7f && rnd.nextInt(100) < 45) {
@@ -905,13 +1016,17 @@ public class CityWorld {
         plainFace(1, x0, x1, z0, z1, y0, y1, dark(wall, 0.88f));
         plainFace(2, x0, x1, z0, z1, y0, y1, dark(wall, 0.80f));
         plainFace(3, x0, x1, z0, z1, y0, y1, dark(wall, 0.80f));
+        use(M_CEMENTO);
         B.addTopQuad(x0, z0, x1, z1, y1, 0.40f, 0.40f, 0.42f);
+        use(M_PLAIN);
     }
 
     private static void lowWall(int side, float ua, float ub, float v, float y, float h, float[] c) {
         if (ub - ua < 0.2f) return;
         mapRect(side, ua, ub, v, v + 0.3f);
+        use(M_CEMENTO);
         B.addBox(rx0, y, rz0, rx1, y + h, rz1, c[0], c[1], c[2]);
+        use(M_PLAIN);
         addCol(rx0, rz0, rx1, rz1);
     }
 
@@ -920,28 +1035,19 @@ public class CityWorld {
         float mid = (u0 + u1) * 0.5f;
         lowWall(side, u0, mid - 2.5f, 0f, CURB, 1.0f, WALL);
         lowWall(side, mid + 2.5f, u1, 0f, CURB, 1.0f, WALL);
+        // antes acá se ponían autos; se conserva el azar para que el mapa no cambie
         int n = rnd.nextInt(4);
         for (int k = 0; k < n; k++) {
-            float uu = u0 + 3f + rnd.nextFloat() * (u1 - u0 - 6f);
-            float vv = 4f + rnd.nextFloat() * 14f;
-            mapRect(side, uu, uu, vv, vv);
-            car(rx0, rz0, side >= 2, CURB, rnd);
+            rnd.nextFloat();
+            rnd.nextFloat();
+            rnd.nextInt(CAR_SEQ);
         }
-    }
-
-    // Auto parado (carrocería + cabina). alongX: el largo va en X
-    private static void car(float x, float z, boolean alongX, float y, Random rnd) {
-        float[] c = CAR_COLORS[rnd.nextInt(CAR_COLORS.length)];
-        float lx = alongX ? 2.1f : 0.9f, lz = alongX ? 0.9f : 2.1f;
-        float cx = alongX ? 1.0f : 0.8f, cz = alongX ? 0.8f : 1.0f;
-        B.addPost(x - lx, y + 0.1f, z - lz, x + lx, y + 0.95f, z + lz, c[0], c[1], c[2]);
-        B.addPost(x - cx, y + 0.95f, z - cz, x + cx, y + 1.5f, z + cz, 0.18f, 0.24f, 0.30f);
-        addCol(x - lx, z - lz, x + lx, z + lz);
     }
 
     // Estacionamiento: filas de cajones con líneas, pasillos y algunos autos
     private void parking(Random rnd) {
         float y = CURB;
+        use(M_ASFALTO);
         B.addTopQuad(ix0, iz0, ix1, iz0 + 4f, y, PARK[0], PARK[1], PARK[2]);
         float z = iz0 + 4f;
         while (z + 16f <= iz1 - 1.99f) {
@@ -951,6 +1057,7 @@ public class CityWorld {
             z += 16f;
         }
         B.addTopQuad(ix0, z, ix1, iz1, y, PARK[0], PARK[1], PARK[2]);
+        use(M_PLAIN);
         for (float x = ix0 + 10f; x < ix1 - 4f; x += 26f) {
             lamp(x, iz0 + 2f);
             lamp(x, iz1 - 2f);
@@ -959,21 +1066,28 @@ public class CityWorld {
 
     private static void stallRow(float x0, float x1, float za, float zb, float y, Random rnd) {
         float step = 2.7f, lw = 0.12f;
+        use(M_ASFALTO);
         B.addTopQuad(x0, za, x0 + 1f, zb, y, PARK[0], PARK[1], PARK[2]);
         float x = x0 + 1f;
         while (x + step < x1 - 1f) {
+            use(M_PLAIN);
             B.addTopQuad(x, za, x + lw, zb, y, LINEW[0], LINEW[1], LINEW[2]);
+            use(M_ASFALTO);
             B.addTopQuad(x + lw, za, x + step, zb, y, PARK[0], PARK[1], PARK[2]);
-            if (rnd.nextInt(100) < 22) car(x + lw + (step - lw) * 0.5f, (za + zb) * 0.5f, false, y, rnd);
+            if (rnd.nextInt(100) < 22) rnd.nextInt(CAR_SEQ);   // sin autos, mismo azar
             x += step;
         }
+        use(M_PLAIN);
         B.addTopQuad(x, za, x + lw, zb, y, LINEW[0], LINEW[1], LINEW[2]);
+        use(M_ASFALTO);
         B.addTopQuad(x + lw, za, x1, zb, y, PARK[0], PARK[1], PARK[2]);
+        use(M_PLAIN);
     }
 
     // Playón de cemento con baldosas grandes, faroles, bancos y árboles en macetones
     private void concrete(Random rnd) {
         float y = CURB;
+        use(M_CEMENTO);
         for (float x = ix0; x < ix1 - 0.01f; x += 8f) {
             for (float z = iz0; z < iz1 - 0.01f; z += 8f) {
                 boolean a = (((int) ((x - ix0) / 8f)) + ((int) ((z - iz0) / 8f))) % 2 == 0;
@@ -981,6 +1095,7 @@ public class CityWorld {
                 B.addTopQuad(x, z, Math.min(x + 8f, ix1), Math.min(z + 8f, iz1), y, cc[0], cc[1], cc[2]);
             }
         }
+        use(M_PLAIN);
         lamp(ix0 + 4f, iz0 + 4f);
         lamp(ix1 - 4f, iz0 + 4f);
         lamp(ix0 + 4f, iz1 - 4f);
@@ -1013,13 +1128,17 @@ public class CityWorld {
             float hh = 10f + (h % 5);
             float cut = hh * 0.4f;
             float kx0 = cx - hh, kx1 = cx + hh, kz0 = cz - hh, kz1 = cz + hh;
+            use(M_PASTO);
             B.addTopQuad(ix0, iz0, kx0, iz1, BARRIO_Y, GRASS_DRY[0], GRASS_DRY[1], GRASS_DRY[2]);
             B.addTopQuad(kx1, iz0, ix1, iz1, BARRIO_Y, GRASS_DRY[0], GRASS_DRY[1], GRASS_DRY[2]);
             B.addTopQuad(kx0, iz0, kx1, kz0, BARRIO_Y, GRASS_DRY[0], GRASS_DRY[1], GRASS_DRY[2]);
             B.addTopQuad(kx0, kz1, kx1, iz1, BARRIO_Y, GRASS_DRY[0], GRASS_DRY[1], GRASS_DRY[2]);
+            use(M_PLAIN);
             lagoon(cx, cz, hh, cut, BARRIO_Y);
         } else {
+            use(M_PASTO);
             B.addTopQuad(ix0, iz0, ix1, iz1, BARRIO_Y, GRASS_DRY[0], GRASS_DRY[1], GRASS_DRY[2]);
+            use(M_PLAIN);
         }
         stripLots(SIDE_S, ix0, ix1, d, rnd);
         stripLots(SIDE_N, ix0, ix1, d, rnd);
@@ -1039,6 +1158,7 @@ public class CityWorld {
         B.addTopTri(cx - a, cz + h, cx - h, cz + a, cx - a, cz + a, LAG_Y, w[0], w[1], w[2]);
         B.addTopTri(cx + a, cz + h, cx + h, cz + a, cx + a, cz + a, LAG_Y, w[0], w[1], w[2]);
         // esquinas del cuadrado a nivel del piso
+        use(M_TIERRA);
         B.addTopTri(cx - h, cz - h, cx - a, cz - h, cx - h, cz - a, gy, m[0], m[1], m[2]);
         B.addTopTri(cx + h, cz - h, cx + a, cz - h, cx + h, cz - a, gy, m[0], m[1], m[2]);
         B.addTopTri(cx - h, cz + h, cx - a, cz + h, cx - h, cz + a, gy, m[0], m[1], m[2]);
@@ -1053,6 +1173,7 @@ public class CityWorld {
         B.addWall(cx + a, cz - h, cx + h, cz - a, LAG_Y, gy, -q, q, m[0], m[1], m[2]);
         B.addWall(cx - a, cz + h, cx - h, cz + a, LAG_Y, gy, q, -q, m[0], m[1], m[2]);
         B.addWall(cx + a, cz + h, cx + h, cz + a, LAG_Y, gy, -q, -q, m[0], m[1], m[2]);
+        use(M_PLAIN);
         lagOn = true;
         lagCx = cx;
         lagCz = cz;
@@ -1076,6 +1197,7 @@ public class CityWorld {
     // Casa de ladrillo (a la vista) o con revoque, techo de chapa
     private void barrioHouse(int side, float u0, float u1, Random rnd) {
         boolean brick = rnd.nextInt(100) < 65;
+        curWall = brick ? M_LADRILLO : M_REVOQUE;
         float[] wall = brick ? BRICK[rnd.nextInt(BRICK.length)] : FACADE[rnd.nextInt(FACADE.length)];
         float[] roof = CHAPA[rnd.nextInt(CHAPA.length)];
         float m = 1.4f + rnd.nextFloat() * 1.0f;
@@ -1091,6 +1213,7 @@ public class CityWorld {
         facadeBand(side, x0, x1, z0, z1, y0, hh, 0.9f, 1.3f, Math.max(2, (int) (len / 3.2f)),
                 1.3f, wall, GLASS);
         sidesOf(side, x0, x1, z0, z1, y0, yt, wall);
+        curWall = M_REVOQUE;
 
         // techo de chapa: a dos aguas (la mayoría) o a cuatro aguas
         boolean hip = rnd.nextInt(5) == 0;
@@ -1109,20 +1232,25 @@ public class CityWorld {
             thz = 0.1f;
             rise = 1.2f + rnd.nextFloat() * 0.5f;
         }
+        use(!hip && faceZ ? M_CHAPA_Y : M_CHAPA);
         B.addFrustumAt((x0 + x1) * 0.5f, (z0 + z1) * 0.5f, yt, bhx, bhz, yt + rise, thx, thz,
                 roof[0], roof[1], roof[2]);
+        use(M_PLAIN);
         addCol(x0, z0, x1, z1);
 
         // galería con techo de chapa en algunas casas
         if (rnd.nextInt(100) < 30) {
             mapRect(side, u0 + m - 0.2f, u1 - m + 0.2f, sb - 2.4f, sb);
+            use(M_CHAPA);
             B.addBox(rx0, y0 + 2.4f, rz0, rx1, y0 + 2.55f, rz1, roof[0], roof[1], roof[2]);
+            use(M_MADERA);
             float pu = u0 + m + 0.1f;
             mapRect(side, pu - 0.06f, pu + 0.06f, sb - 2.2f - 0.06f, sb - 2.2f + 0.06f);
             B.addPost(rx0, y0, rz0, rx1, y0 + 2.4f, rz1, WOOD[0], WOOD[1], WOOD[2]);
             pu = u1 - m - 0.1f;
             mapRect(side, pu - 0.06f, pu + 0.06f, sb - 2.2f - 0.06f, sb - 2.2f + 0.06f);
             B.addPost(rx0, y0, rz0, rx1, y0 + 2.4f, rz1, WOOD[0], WOOD[1], WOOD[2]);
+            use(M_PLAIN);
         }
 
         // un árbol en el jardín de algunas casas
@@ -1139,13 +1267,17 @@ public class CityWorld {
                 : FACADE[rnd.nextInt(FACADE.length)];
         float[] shop = SHOP[rnd.nextInt(SHOP.length)];
         float uc = (u0 + u1) * 0.5f, yb = BARRIO_Y, h = 2.8f;
+        curWall = isBrick(body) ? M_LADRILLO : M_REVOQUE;
 
         mapRect(side, uc - 2.5f, uc + 2.5f, 0.9f, 5.4f);
         float x0 = rx0, x1 = rx1, z0 = rz0, z1 = rz1;
         facadeBand(side, x0, x1, z0, z1, yb, h, 0.9f, 1.3f, 1, 3.2f, body, SHOPGLASS);
         sidesOf(side, x0, x1, z0, z1, yb, yb + h, body);
+        curWall = M_REVOQUE;
         float[] roof = CHAPA[rnd.nextInt(CHAPA.length)];
+        use(M_CHAPA);
         B.addTopQuad(x0, z0, x1, z1, yb + h, roof[0], roof[1], roof[2]);
+        use(M_PLAIN);
         addCol(x0, z0, x1, z1);
 
         mapRect(side, uc - 2.8f, uc + 2.8f, 0.2f, 0.9f);
@@ -1162,19 +1294,23 @@ public class CityWorld {
             float t = 0.12f;
             if (Math.abs(ub - ua) >= Math.abs(vb - va)) mapRect(side, ua, ub, va - t, va + t);
             else mapRect(side, ua - t, ua + t, va, vb);
+            use(fenceBrick ? M_LADRILLO : M_CEMENTO);
             B.addBox(rx0, yb, rz0, rx1, yb + 1.9f, rz1, c[0], c[1], c[2]);
+            use(M_PLAIN);
             addCol(rx0, rz0, rx1, rz1);
             return;
         }
         float len = (float) Math.sqrt((ub - ua) * (ub - ua) + (vb - va) * (vb - va));
         if (len < 0.3f) return;
         int np = Math.max(2, (int) Math.ceil(len / 4f) + 1);
+        use(M_MADERA);
         for (int k = 0; k < np; k++) {
             float f = (float) k / (np - 1);
             float pu = ua + (ub - ua) * f, pv = va + (vb - va) * f;
             mapRect(side, pu - 0.05f, pu + 0.05f, pv - 0.05f, pv + 0.05f);
             B.addPost(rx0, yb, rz0, rx1, yb + 1.3f, rz1, WOOD[0], WOOD[1], WOOD[2]);
         }
+        use(M_PLAIN);
         mapRect(side, ua, ua, va, va);
         float ax = rx0, az = rz0;
         mapRect(side, ub, ub, vb, vb);
@@ -1200,8 +1336,10 @@ public class CityWorld {
     }
 
     private static void poste(float x, float z) {
+        use(M_MADERA);
         B.addPost(x - 0.1f, BARRIO_Y, z - 0.1f, x + 0.1f, 6.5f, z + 0.1f, WOOD[0], WOOD[1], WOOD[2]);
         B.addBox(x - 0.7f, 6.1f, z - 0.05f, x + 0.7f, 6.25f, z + 0.05f, WOOD[0], WOOD[1], WOOD[2]);
+        use(M_PLAIN);
         B.addBox(x - 0.2f, 6.5f, z - 0.2f, x + 0.2f, 6.7f, z + 0.2f, LAMP[0], LAMP[1], LAMP[2]);
         addCol(x - 0.15f, z - 0.15f, x + 0.15f, z + 0.15f);
     }
@@ -1212,9 +1350,18 @@ public class CityWorld {
         ovlN = 0;
     }
 
+    // Material según el color de la paleta (así no hay que indicarlo en cada llamada)
+    private static int matOf(float[] c) {
+        if (c == PAVE || c == CEMENT || c == PATIO || c == CONC_A || c == CONC_B) return M_CEMENTO;
+        if (c == DIRTPATH || c == FIELD_DIRT || c == DIRT || c == VEREDA_T) return M_TIERRA;
+        if (c == GRASS || c == GRASS_DRY || c == FIELD_GRASS) return M_PASTO;
+        if (c == PARK || c == ASPHALT) return M_ASFALTO;
+        return M_PLAIN;
+    }
+
     private static void ov(float x0, float z0, float x1, float z1, float[] c) {
-        if (ovlN * 7 + 7 > ovl.length) ovl = Arrays.copyOf(ovl, ovl.length * 2);
-        int o = ovlN * 7;
+        if (ovlN * 8 + 8 > ovl.length) ovl = Arrays.copyOf(ovl, ovl.length * 2);
+        int o = ovlN * 8;
         ovl[o] = x0;
         ovl[o + 1] = z0;
         ovl[o + 2] = x1;
@@ -1222,11 +1369,12 @@ public class CityWorld {
         ovl[o + 4] = c[0];
         ovl[o + 5] = c[1];
         ovl[o + 6] = c[2];
+        ovl[o + 7] = matOf(c);
         ovlN++;
     }
 
-    // Pinta un rectángulo como grilla: cada celda toma el color del último rectángulo que la cubre.
-    // Así nada se superpone (sin parpadeos). hole = deja un hueco (para una laguna)
+    // Pinta un rectángulo como grilla: cada celda toma el color (y material) del último rectángulo que la
+    // cubre. Así nada se superpone (sin parpadeos). hole = deja un hueco (para una laguna)
     private static void paintGrid(float x0, float z0, float x1, float z1, float y, float[] base,
                                   boolean hole, float hx0, float hz0, float hx1, float hz1) {
         int m = 2 + ovlN * 2 + (hole ? 2 : 0);
@@ -1237,10 +1385,10 @@ public class CityWorld {
         zs[nz++] = z0;
         zs[nz++] = z1;
         for (int k = 0; k < ovlN; k++) {
-            xs[nx++] = Math.max(x0, Math.min(x1, ovl[k * 7]));
-            xs[nx++] = Math.max(x0, Math.min(x1, ovl[k * 7 + 2]));
-            zs[nz++] = Math.max(z0, Math.min(z1, ovl[k * 7 + 1]));
-            zs[nz++] = Math.max(z0, Math.min(z1, ovl[k * 7 + 3]));
+            xs[nx++] = Math.max(x0, Math.min(x1, ovl[k * 8]));
+            xs[nx++] = Math.max(x0, Math.min(x1, ovl[k * 8 + 2]));
+            zs[nz++] = Math.max(z0, Math.min(z1, ovl[k * 8 + 1]));
+            zs[nz++] = Math.max(z0, Math.min(z1, ovl[k * 8 + 3]));
         }
         if (hole) {
             xs[nx++] = Math.max(x0, Math.min(x1, hx0));
@@ -1250,6 +1398,7 @@ public class CityWorld {
         }
         Arrays.sort(xs, 0, nx);
         Arrays.sort(zs, 0, nz);
+        int baseMat = matOf(base);
         for (int i = 0; i < nx - 1; i++) {
             if (xs[i + 1] - xs[i] < 0.001f) continue;
             for (int j = 0; j < nz - 1; j++) {
@@ -1257,24 +1406,30 @@ public class CityWorld {
                 float cx = (xs[i] + xs[i + 1]) * 0.5f, cz = (zs[j] + zs[j + 1]) * 0.5f;
                 if (hole && cx > hx0 && cx < hx1 && cz > hz0 && cz < hz1) continue;
                 float cr = base[0], cg = base[1], cb = base[2];
+                int mat = baseMat;
                 for (int k = 0; k < ovlN; k++) {
-                    int o = k * 7;
+                    int o = k * 8;
                     if (cx > ovl[o] && cx < ovl[o + 2] && cz > ovl[o + 1] && cz < ovl[o + 3]) {
                         cr = ovl[o + 4];
                         cg = ovl[o + 5];
                         cb = ovl[o + 6];
+                        mat = (int) ovl[o + 7];
                     }
                 }
+                use(mat);
                 B.addTopQuad(xs[i], zs[j], xs[i + 1], zs[j + 1], y, cr, cg, cb);
             }
         }
+        use(M_PLAIN);
     }
 
     private static void bench(float x, float z, float y, boolean alongX) {
         float hx = alongX ? 0.8f : 0.25f, hz = alongX ? 0.25f : 0.8f;
+        use(M_MADERA);
         B.addBox(x - hx, y + 0.4f, z - hz, x + hx, y + 0.5f, z + hz, BENCH[0], BENCH[1], BENCH[2]);
         if (alongX) B.addBox(x - hx, y + 0.5f, z + hz - 0.06f, x + hx, y + 0.95f, z + hz, BENCH[0], BENCH[1], BENCH[2]);
         else B.addBox(x + hx - 0.06f, y + 0.5f, z - hz, x + hx, y + 0.95f, z + hz, BENCH[0], BENCH[1], BENCH[2]);
+        use(M_PLAIN);
         B.addPost(x - hx, y, z - hz, x - hx + 0.1f, y + 0.4f, z - hz + 0.1f, POLE[0], POLE[1], POLE[2]);
         B.addPost(x + hx - 0.1f, y, z + hz - 0.1f, x + hx, y + 0.4f, z + hz, POLE[0], POLE[1], POLE[2]);
         addCol(x - hx, z - hz, x + hx, z + hz);
@@ -1421,11 +1576,13 @@ public class CityWorld {
 
         // muro perimetral con portón al sur
         float w = 40f, t = 0.5f, hgt = 3.5f;
+        use(M_LADRILLO);
         B.addBox(cx - w, y, cz - w - t, cx + w, y + hgt, cz - w, BRICK[0][0], BRICK[0][1], BRICK[0][2]);
         B.addBox(cx - w - t, y, cz - w, cx - w, y + hgt, cz + w, BRICK[0][0], BRICK[0][1], BRICK[0][2]);
         B.addBox(cx + w, y, cz - w, cx + w + t, y + hgt, cz + w, BRICK[0][0], BRICK[0][1], BRICK[0][2]);
         B.addBox(cx - w, y, cz + w, cx - 5f, y + hgt, cz + w + t, BRICK[0][0], BRICK[0][1], BRICK[0][2]);
         B.addBox(cx + 5f, y, cz + w, cx + w, y + hgt, cz + w + t, BRICK[0][0], BRICK[0][1], BRICK[0][2]);
+        use(M_PLAIN);
         addCol(cx - w, cz - w - t, cx + w, cz - w);
         addCol(cx - w - t, cz - w, cx - w, cz + w);
         addCol(cx + w, cz - w, cx + w + t, cz + w);
@@ -1449,7 +1606,9 @@ public class CityWorld {
     private void church() {
         float y = CURB;
         float cx = (ix0 + ix1) * 0.5f;
+        use(M_CEMENTO);
         B.addTopQuad(ix0, iz0, ix1, iz1, y, PATIO[0], PATIO[1], PATIO[2]);
+        use(M_PLAIN);
 
         float zf = iz0 + 8f;
         // nave
@@ -1496,7 +1655,9 @@ public class CityWorld {
     private static void tree(float x, float z, float y, Random rnd) {
         float s = 0.9f + rnd.nextFloat() * 0.4f;
         float g = rnd.nextFloat() * 0.12f;
+        use(M_MADERA);
         B.addPost(x - 0.18f, y, z - 0.18f, x + 0.18f, y + 2.3f, z + 0.18f, TRUNK[0], TRUNK[1], TRUNK[2]);
+        use(M_PLAIN);
         B.addPrism(x, z, y + 2.0f, 1.5f * s, y + 4.2f, 1.1f * s, 6, true, 0.20f + g, 0.50f + g, 0.20f);
         B.addPrism(x, z, y + 4.2f, 1.1f * s, y + 5.6f, 0f, 6, false, 0.22f + g, 0.55f + g, 0.22f);
         addCol(x - 0.25f, z - 0.25f, x + 0.25f, z + 0.25f);

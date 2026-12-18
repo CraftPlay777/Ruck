@@ -2,7 +2,9 @@ package com.craftplay777.ruck;
 
 import android.opengl.GLES20;
 
-// Shader simple: iluminación y niebla por vértice (barato para GPU viejas)
+// Dos shaders baratos para GPU viejas:
+//  - liso: color por vértice con luz y niebla
+//  - con textura: la textura se proyecta sola según la cara (sin coordenadas UV en la malla)
 public class ShaderProgram {
     private static final String VERTEX =
             "uniform mat4 uMvp;\n" +
@@ -32,13 +34,84 @@ public class ShaderProgram {
             "  gl_FragColor = vec4(vColor, 1.0);\n" +
             "}\n";
 
+    // Para mallas del mundo (sin matriz de modelo). uOrigin es el rincón del chunk: las
+    // coordenadas de textura salen relativas a él para que no pierdan precisión lejos del origen
+    private static final String VERTEX_TEX =
+            "uniform mat4 uMvp;\n" +
+            "uniform vec3 uLight;\n" +
+            "uniform vec3 uCam;\n" +
+            "uniform vec2 uFog;\n" +
+            "uniform vec3 uOrigin;\n" +
+            "uniform vec2 uUv;\n" +
+            "attribute vec3 aPos;\n" +
+            "attribute vec3 aNormal;\n" +
+            "attribute vec3 aColor;\n" +
+            "varying vec3 vAlb;\n" +
+            "varying vec2 vUV;\n" +
+            "varying vec2 vLF;\n" +
+            "void main() {\n" +
+            "  float d = max(dot(normalize(aNormal), uLight), 0.0);\n" +
+            "  vec3 p = aPos - uOrigin;\n" +
+            "  vec3 an = abs(aNormal);\n" +
+            "  vec2 uv;\n" +
+            "  if (an.y >= an.x && an.y >= an.z) {\n" +
+            "    uv = p.xz;\n" +
+            "  } else if (an.x >= an.z) {\n" +
+            "    uv = p.zy;\n" +
+            "  } else {\n" +
+            "    uv = p.xy;\n" +
+            "  }\n" +
+            "  if (uUv.y > 0.5) uv = uv.yx;\n" +
+            "  vUV = uv * uUv.x;\n" +
+            "  vAlb = aColor;\n" +
+            "  float f = clamp((length(aPos - uCam) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);\n" +
+            "  vLF = vec2(0.45 + 0.55 * d, f);\n" +
+            "  gl_Position = uMvp * vec4(aPos, 1.0);\n" +
+            "}\n";
+
+    private static final String FRAGMENT_TEX =
+            "#ifdef GL_FRAGMENT_PRECISION_HIGH\n" +
+            "precision highp float;\n" +
+            "#else\n" +
+            "precision mediump float;\n" +
+            "#endif\n" +
+            "uniform sampler2D uTex;\n" +
+            "uniform vec3 uInvAvg;\n" +
+            "uniform vec2 uMat;\n" +
+            "uniform vec3 uFogColor;\n" +
+            "varying vec3 vAlb;\n" +
+            "varying vec2 vUV;\n" +
+            "varying vec2 vLF;\n" +
+            "void main() {\n" +
+            "  vec3 t = texture2D(uTex, vUV).rgb;\n" +
+            "  vec3 detail = mix(vec3(1.0), t * uInvAvg, uMat.x);\n" +
+            "  vec3 col = mix(vAlb * detail, t, uMat.y);\n" +
+            "  col = col * vLF.x;\n" +
+            "  col = mix(col, uFogColor, vLF.y);\n" +
+            "  gl_FragColor = vec4(col, 1.0);\n" +
+            "}\n";
+
+    // Para probar los shaders fuera del teléfono
+    public static String vertexSource(boolean tex) {
+        return tex ? VERTEX_TEX : VERTEX;
+    }
+
+    public static String fragmentSource(boolean tex) {
+        return tex ? FRAGMENT_TEX : FRAGMENT;
+    }
+
     public final int program;
     public final int aPos, aNormal, aColor;
     public final int uMvp, uModel, uLight, uCam, uFogColor, uFog;
+    public final int uOrigin, uUv, uTex, uInvAvg, uMat;
 
     public ShaderProgram() {
-        int vs = compile(GLES20.GL_VERTEX_SHADER, VERTEX);
-        int fs = compile(GLES20.GL_FRAGMENT_SHADER, FRAGMENT);
+        this(false);
+    }
+
+    public ShaderProgram(boolean tex) {
+        int vs = compile(GLES20.GL_VERTEX_SHADER, vertexSource(tex));
+        int fs = compile(GLES20.GL_FRAGMENT_SHADER, fragmentSource(tex));
         program = GLES20.glCreateProgram();
         GLES20.glAttachShader(program, vs);
         GLES20.glAttachShader(program, fs);
@@ -63,6 +136,11 @@ public class ShaderProgram {
         uCam = GLES20.glGetUniformLocation(program, "uCam");
         uFogColor = GLES20.glGetUniformLocation(program, "uFogColor");
         uFog = GLES20.glGetUniformLocation(program, "uFog");
+        uOrigin = GLES20.glGetUniformLocation(program, "uOrigin");
+        uUv = GLES20.glGetUniformLocation(program, "uUv");
+        uTex = GLES20.glGetUniformLocation(program, "uTex");
+        uInvAvg = GLES20.glGetUniformLocation(program, "uInvAvg");
+        uMat = GLES20.glGetUniformLocation(program, "uMat");
     }
 
     private static int compile(int type, String src) {

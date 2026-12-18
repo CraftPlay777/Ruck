@@ -23,7 +23,7 @@ public class GameView extends GLSurfaceView {
 
         setEGLContextClientVersion(2);
         setEGLConfigChooser(new DepthChooser());   // RGB565 + depth 24 (o 16 si no hay)
-        setRenderer(new GameRenderer(input));
+        setRenderer(new GameRenderer(input, context.getAssets()));
         setRenderMode(RENDERMODE_CONTINUOUSLY);
     }
 

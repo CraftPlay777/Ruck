@@ -1,5 +1,6 @@
 package com.craftplay777.ruck;
 
+import android.content.res.AssetManager;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
@@ -14,10 +15,16 @@ public class GameRenderer implements GLSurfaceView.Renderer {
     private static final float SHOULDER_Y = 0.57f; // relativa a la cadera
 
     private final InputState input;
+    private final AssetManager assets;
     private final Player player = new Player();
     private final ThirdPersonCamera camera = new ThirdPersonCamera();
 
     private ShaderProgram shader;
+    private ShaderProgram texShader;   // null si el equipo no pudo con las texturas
+    private Textures textures;
+    private boolean texOn = true;
+    private int lowFps;
+    private long startNanos;
     private final CityWorld world = new CityWorld();
     private final Frustum frustum = new Frustum();
     private Mesh upper, arm, leg;
@@ -37,8 +44,9 @@ public class GameRenderer implements GLSurfaceView.Renderer {
     private long fpsStart;
     private int frames;
 
-    public GameRenderer(InputState input) {
+    public GameRenderer(InputState input, AssetManager assets) {
         this.input = input;
+        this.assets = assets;
         Matrix.setIdentityM(identity, 0);
     }
 
@@ -55,12 +63,34 @@ public class GameRenderer implements GLSurfaceView.Renderer {
         GLES20.glUniform3f(shader.uFogColor, 0.53f, 0.81f, 0.92f);
         GLES20.glUniform2f(shader.uFog, CityWorld.FOG_START, CityWorld.FOG_END);
 
+        // Texturas: si algo falla (shader o archivos) el juego sigue con colores lisos
+        texShader = null;
+        textures = null;
+        try {
+            ShaderProgram ts = new ShaderProgram(true);
+            Textures tx = new Textures(assets);
+            GLES20.glUseProgram(ts.program);
+            GLES20.glUniform3f(ts.uLight, 0.37f, 0.84f, 0.28f);
+            GLES20.glUniform3f(ts.uFogColor, 0.53f, 0.81f, 0.92f);
+            GLES20.glUniform2f(ts.uFog, CityWorld.FOG_START, CityWorld.FOG_END);
+            GLES20.glUniform1i(ts.uTex, 0);
+            texShader = ts;
+            textures = tx;
+        } catch (Throwable t) {
+            texShader = null;
+            textures = null;
+        }
+        input.texOn = texOn && texShader != null;
+        GLES20.glUseProgram(shader.program);
+
         buildCharacter();
         world.preload(player.x, player.z, 120f);
 
         lastNanos = System.nanoTime();
         fpsStart = lastNanos;
+        startNanos = lastNanos;
         frames = 0;
+        lowFps = 0;
     }
 
     // Función 3: personaje low poly de 3 mallas (cuerpo, brazo y pierna).
@@ -145,8 +175,15 @@ public class GameRenderer implements GLSurfaceView.Renderer {
 
         GLES20.glUniformMatrix4fv(shader.uMvp, 1, false, vp, 0);
         GLES20.glUniformMatrix4fv(shader.uModel, 1, false, identity, 0);
-        world.draw(shader, frustum, camera.ex, camera.ez);
+        boolean useTex = texOn && texShader != null;
+        world.drawPlain(shader, frustum, camera.ex, camera.ez, !useTex);
         drawCharacter();
+        if (useTex) {
+            GLES20.glUseProgram(texShader.program);
+            GLES20.glUniform3f(texShader.uCam, camera.ex, camera.ey, camera.ez);
+            GLES20.glUniformMatrix4fv(texShader.uMvp, 1, false, vp, 0);
+            world.drawTextured(texShader, textures);
+        }
 
         // FPS
         frames++;
@@ -155,6 +192,15 @@ public class GameRenderer implements GLSurfaceView.Renderer {
             input.fps = (int) (frames * 1e9f / elapsed + 0.5f);
             frames = 0;
             fpsStart = now;
+
+            // Si pasados unos segundos los FPS se mantienen bajos, se apagan las texturas
+            if (now - startNanos > 8000000000L && texOn && texShader != null) {
+                lowFps = input.fps < 40 ? lowFps + 1 : 0;
+                if (lowFps >= 6) {
+                    texOn = false;
+                    input.texOn = false;
+                }
+            }
         }
     }
 

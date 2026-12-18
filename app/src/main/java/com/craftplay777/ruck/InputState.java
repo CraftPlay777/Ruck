@@ -11,6 +11,7 @@ public class InputState {
     public volatile float joyCx, joyCy, joyKx, joyKy;
     public volatile float joyRadius = 120f;
     public volatile int fps;
+    public volatile boolean texOn = true;
     public volatile float px, pz, ph;
 
     public void setMove(float x, float y) {
