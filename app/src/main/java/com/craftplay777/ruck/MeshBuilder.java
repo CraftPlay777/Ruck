@@ -144,4 +144,98 @@ public class MeshBuilder {
         quad(x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 0, 0, 1, r, g, b);   // +Z
         quad(x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, 0, 0, -1, r, g, b);  // -Z
     }
+
+    // Triángulo suelto
+    private void tri(float ax, float ay, float az, float bx, float by, float bz,
+                     float cx, float cy, float cz, float nx, float ny, float nz,
+                     float r, float g, float b) {
+        if (vCount + 3 > MAX_VERTS) return;
+        if (iCount + 3 > idx.length) {
+            idx = Arrays.copyOf(idx, idx.length * 2);
+        }
+        int base = vCount;
+        vertex(ax, ay, az, nx, ny, nz, r, g, b);
+        vertex(bx, by, bz, nx, ny, nz, r, g, b);
+        vertex(cx, cy, cz, nx, ny, nz, r, g, b);
+        idx[iCount++] = (short) base;
+        idx[iCount++] = (short) (base + 1);
+        idx[iCount++] = (short) (base + 2);
+    }
+
+    // Triángulo plano mirando hacia arriba (ordena los vértices solo)
+    public void addTopTri(float x0, float z0, float x1, float z1, float x2, float z2, float y,
+                          float r, float g, float b) {
+        float c = (x1 - x0) * (z2 - z1) - (z1 - z0) * (x2 - x1);
+        if (Math.abs(c) < 1e-6f) return;
+        if (c < 0f) tri(x0, y, z0, x1, y, z1, x2, y, z2, 0, 1, 0, r, g, b);
+        else tri(x0, y, z0, x2, y, z2, x1, y, z1, 0, 1, 0, r, g, b);
+    }
+
+    // Triángulo plano mirando hacia abajo
+    public void addDownTri(float x0, float z0, float x1, float z1, float x2, float z2, float y,
+                           float r, float g, float b) {
+        float c = (x1 - x0) * (z2 - z1) - (z1 - z0) * (x2 - x1);
+        if (Math.abs(c) < 1e-6f) return;
+        if (c < 0f) tri(x0, y, z0, x2, y, z2, x1, y, z1, 0, -1, 0, r, g, b);
+        else tri(x0, y, z0, x1, y, z1, x2, y, z2, 0, -1, 0, r, g, b);
+    }
+
+    // Pared vertical entre dos puntos del plano XZ. (nx, nz) es hacia dónde mira (debe ser unitario)
+    public void addWall(float ax, float az, float bx, float bz, float y0, float y1,
+                        float nx, float nz, float r, float g, float b) {
+        if (y1 - y0 < 0.001f) return;
+        float dx = bx - ax, dz = bz - az;
+        if (dx * dx + dz * dz < 1e-6f) return;
+        if (-dz * nx + dx * nz > 0f) {
+            quad(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y1, az, nx, 0, nz, r, g, b);
+        } else {
+            quad(bx, y0, bz, ax, y0, az, ax, y1, az, bx, y1, bz, nx, 0, nz, r, g, b);
+        }
+    }
+
+    // Cinta vertical visible de los dos lados (para alambres)
+    public void addRibbon(float ax, float az, float bx, float bz, float y0, float y1,
+                          float r, float g, float b) {
+        float dx = bx - ax, dz = bz - az;
+        float len = (float) Math.sqrt(dx * dx + dz * dz);
+        if (len < 0.001f) return;
+        float nx = -dz / len, nz = dx / len;
+        addWall(ax, az, bx, bz, y0, y1, nx, nz, r, g, b);
+        addWall(ax, az, bx, bz, y0, y1, -nx, -nz, r, g, b);
+    }
+
+    // Prisma de n lados (cilindro o cono si rt = 0). Base en y0 y tapa en y1
+    public void addPrism(float cx, float cz, float y0, float rb, float y1, float rt, int n,
+                         boolean capBottom, float r, float g, float b) {
+        float dy = y1 - y0;
+        if (dy < 0.001f) return;
+        float slope = (rb - rt) / dy;
+        float nl = (float) Math.sqrt(1f + slope * slope);
+        float step = (float) (2.0 * Math.PI / n);
+        for (int i = 0; i < n; i++) {
+            float a0 = i * step, a1 = (i + 1) * step, am = (a0 + a1) * 0.5f;
+            float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0);
+            float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+            float nx = (float) Math.cos(am) / nl, nz = (float) Math.sin(am) / nl, ny = slope / nl;
+            float bx0 = cx + rb * c0, bz0 = cz + rb * s0, bx1 = cx + rb * c1, bz1 = cz + rb * s1;
+            float tx0 = cx + rt * c0, tz0 = cz + rt * s0, tx1 = cx + rt * c1, tz1 = cz + rt * s1;
+            if (rt < 0.001f) {
+                tri(bx1, y0, bz1, bx0, y0, bz0, tx0, y1, tz0, nx, ny, nz, r, g, b);
+            } else {
+                quad(bx1, y0, bz1, bx0, y0, bz0, tx0, y1, tz0, tx1, y1, tz1, nx, ny, nz, r, g, b);
+                addTopTri(cx, cz, tx0, tz0, tx1, tz1, y1, r, g, b);
+            }
+            if (capBottom) addDownTri(cx, cz, bx0, bz0, bx1, bz1, y0, r * 0.7f, g * 0.7f, b * 0.7f);
+        }
+    }
+
+    // Caja sin la cara de abajo (postes, cercos)
+    public void addPost(float x0, float y0, float z0, float x1, float y1, float z1,
+                        float r, float g, float b) {
+        quad(x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, 0, 1, 0, r, g, b);
+        quad(x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1, 1, 0, 0, r, g, b);
+        quad(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, -1, 0, 0, r, g, b);
+        quad(x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 0, 0, 1, r, g, b);
+        quad(x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, 0, 0, -1, r, g, b);
+    }
 }

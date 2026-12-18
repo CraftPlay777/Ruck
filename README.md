@@ -4,17 +4,21 @@ Juego 3D de mundo abierto para Android de gama baja (ARM32, 2 GB de RAM, OpenGL 
 
 Paquete: com.craftplay777.ruck
 
-## Versión 0.3.0 (beta)
-- Ciudad Rechaña de 1232 x 808 m generada por código:
-  - Centro (oeste): edificios de 2 a 8 pisos con locales y toldos
-  - Avenida doble en el medio, con cantero, árboles y faroles
-  - Barrio (este): casas bajas con cerco, portón, techo y jardín
-- Chunks de 100 m que se cargan y descargan según la distancia
-- Culling por distancia y por campo de visión, niebla para ocultar el límite
-- Colisiones con edificios, casas, cercos, árboles y faroles
-- La cámara se acerca si queda dentro de un edificio
-- Minimapa y nombre de la zona
-- Personaje con 4 articulaciones que siempre corre (6 a 10 m/s)
+## Versión 0.4.0 (beta)
+Ciudad Rechaña de 1232 x 808 m generada por código.
+
+- Centro (oeste): calles de asfalto, edificios de 2 a 8 pisos con locales, plaza con fuente, iglesia y parque con laguna
+- Avenida doble en el medio, con cantero, árboles y faroles
+- Barrio (este):
+  - calles de tierra colorada con cunetas y puentes de madera o cemento
+  - veredas de tierra con 1 m de cemento al medio y postes de luz
+  - casas de ladrillo a la vista o con revoque, techos de chapa
+  - alambrados y muros entre casas, lagunas en algunas cuadras
+  - plaza, parque, canchas de tierra, estadio y kioscos
+- Chunks de 100 m que se cargan y descargan según la distancia, culling y niebla
+- Colisiones con edificios, casas, cercos, muros, árboles y mobiliario
+- La altura del piso cambia: cuneta, vereda, puente y laguna
+- Minimapa con colores por tipo de manzana
 
 ## Compilar
 Al subir a GitHub, Actions genera el APK en la pestaña Actions > Build APK > Artifacts (Ruck-debug).

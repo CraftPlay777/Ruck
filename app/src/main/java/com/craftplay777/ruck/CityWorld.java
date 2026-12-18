@@ -3,17 +3,23 @@ package com.craftplay777.ruck;
 import java.util.Arrays;
 import java.util.Random;
 
-// Rechaña (beta): ciudad por chunks de 100x100 m, generada por código.
+// Rechaña (beta 0.4): ciudad por chunks de 100x100 m, generada por código.
 //
 // Mapa (x de oeste a este, z de norte a sur):
-//   columnas 0-5   Centro: edificios de varios pisos con locales
+//   columnas 0-5   Centro: calles de asfalto, edificios con locales, plaza, iglesia y parque
 //   columna 6      Avenida doble con cantero central
-//   columnas 7-12  Barrio: casas bajas con frente y jardín
+//   columnas 7-12  Barrio: calles de tierra con cunetas, casas de ladrillo y chapa,
+//                  lagunas, plaza, parque, canchas, estadio y kioscos
 // Cada chunk se genera solo cuando el jugador se acerca y se libera al alejarse.
 public class CityWorld {
     public static final float ROAD = 8f;
     public static final float BLOCK = 92f;
-    public static final float SIDEWALK = 3f;
+    public static final float SIDEWALK = 3f;      // vereda del centro
+    public static final float BAND_B = 4f;        // franja del barrio: cuneta + vereda de tierra
+    public static final float TRENCH_W = 1.2f;
+    public static final float TRENCH_Y = -0.4f;
+    public static final float BARRIO_Y = 0.1f;
+    public static final float LAG_Y = -0.25f;
     public static final float AVE_HALF = 16f;
     public static final float CURB = 0.15f;
 
@@ -27,7 +33,12 @@ public class CityWorld {
     public static final float FOG_START = 60f, FOG_END = 140f;
     public static final float LOAD_R = 200f, UNLOAD_R = 280f;
 
+    // Tipos de manzana
+    public static final int T_HOUSES = 0, T_PLAZA = 1, T_PARK = 2, T_CANCHA = 3,
+            T_STADIUM = 4, T_CHURCH = 5;
+
     private static final int SIDE_S = 0, SIDE_N = 1, SIDE_W = 2, SIDE_E = 3;
+    private static final int FENCE_WIRE = 0, FENCE_WALL = 1;
     private static final float FLOOR_H = 3.2f, SHOP_H = 4.2f;
 
     // Paleta
@@ -38,28 +49,57 @@ public class CityWorld {
     private static final float[][] SHOP = {
             {0.75f, 0.20f, 0.18f}, {0.20f, 0.40f, 0.65f}, {0.15f, 0.50f, 0.35f},
             {0.85f, 0.65f, 0.15f}, {0.35f, 0.35f, 0.38f}};
-    private static final float[][] ROOF = {
-            {0.60f, 0.28f, 0.20f}, {0.50f, 0.52f, 0.56f}, {0.42f, 0.30f, 0.25f},
-            {0.30f, 0.38f, 0.35f}};
+    private static final float[][] BRICK = {
+            {0.62f, 0.31f, 0.22f}, {0.55f, 0.27f, 0.20f}, {0.68f, 0.36f, 0.26f}};
+    private static final float[][] CHAPA = {
+            {0.64f, 0.66f, 0.68f}, {0.56f, 0.40f, 0.32f}, {0.46f, 0.51f, 0.56f},
+            {0.38f, 0.44f, 0.40f}};
     private static final float[] ASPHALT = {0.22f, 0.22f, 0.24f};
     private static final float[] LINE = {0.92f, 0.92f, 0.85f};
     private static final float[] SIDEWALK_C = {0.64f, 0.63f, 0.60f};
     private static final float[] CURB_C = {0.74f, 0.74f, 0.72f};
     private static final float[] PATIO = {0.50f, 0.50f, 0.48f};
     private static final float[] GRASS = {0.34f, 0.56f, 0.26f};
+    private static final float[] GRASS_DRY = {0.47f, 0.52f, 0.28f};
     private static final float[] GLASS = {0.28f, 0.40f, 0.52f};
     private static final float[] SHOPGLASS = {0.20f, 0.30f, 0.36f};
     private static final float[] WALL = {0.82f, 0.80f, 0.74f};
     private static final float[] TRUNK = {0.35f, 0.24f, 0.15f};
     private static final float[] POLE = {0.25f, 0.26f, 0.28f};
     private static final float[] LAMP = {0.98f, 0.95f, 0.75f};
-    private static final float[] FENCE = {0.85f, 0.83f, 0.76f};
+    private static final float[] WIRE = {0.72f, 0.72f, 0.74f};
+    private static final float[] DIRT = {0.60f, 0.38f, 0.25f};
+    private static final float[] DIRT_DARK = {0.42f, 0.26f, 0.17f};
+    private static final float[] TRENCH_BOTTOM = {0.30f, 0.20f, 0.14f};
+    private static final float[] VEREDA_T = {0.55f, 0.36f, 0.24f};
+    private static final float[] CEMENT = {0.68f, 0.68f, 0.66f};
+    private static final float[] WOOD = {0.45f, 0.30f, 0.18f};
+    private static final float[] WATER = {0.30f, 0.42f, 0.42f};
+    private static final float[] MUD = {0.36f, 0.28f, 0.20f};
+    private static final float[] PAVE = {0.70f, 0.68f, 0.64f};
+    private static final float[] DIRTPATH = {0.62f, 0.45f, 0.30f};
+    private static final float[] FIELD_DIRT = {0.62f, 0.44f, 0.30f};
+    private static final float[] FIELD_GRASS = {0.28f, 0.58f, 0.25f};
+    private static final float[] LINEW = {0.95f, 0.95f, 0.92f};
+    private static final float[] STAND_A = {0.30f, 0.55f, 0.85f};
+    private static final float[] STAND_B = {0.92f, 0.92f, 0.94f};
+    private static final float[] STONE = {0.62f, 0.62f, 0.64f};
+    private static final float[] WATERF = {0.40f, 0.62f, 0.78f};
+    private static final float[] CREAM = {0.93f, 0.90f, 0.82f};
+    private static final float[] ROOFR = {0.55f, 0.25f, 0.18f};
+    private static final float[] DOOR = {0.30f, 0.20f, 0.14f};
+    private static final float[] BENCH = {0.45f, 0.30f, 0.18f};
     private static final float[] TMP = new float[3];
+    private static final float[] DIRT_V = {-0.03f, 0f, 0.025f, -0.015f};
 
     public static class Chunk {
         public Mesh mesh;
         public float[] col;          // colisiones: minX, minZ, maxX, maxZ por rectángulo
         public int colCount;
+        public float[] br;           // puentes sobre las cunetas (mismo formato)
+        public int brCount;
+        public boolean lagOn;        // laguna: centro, mitad del lado y corte de esquinas
+        public float lagCx, lagCz, lagH, lagC;
         public float x0, x1, z0, z1;
         public float cx, cy, cz, radius;
     }
@@ -68,12 +108,21 @@ public class CityWorld {
 
     // Estado compartido de la generación (se usa solo desde el hilo de OpenGL)
     private static final MeshBuilder B = new MeshBuilder();
-    private static float[] colBuf = new float[2048];
+    private static float[] colBuf = new float[4096];
     private static int colN;
+    private static float[] brBuf = new float[256];
+    private static int brN;
+    private static boolean lagOn;
+    private static float lagCx, lagCz, lagH, lagC;
     private static float rx0, rx1, rz0, rz1;       // resultado de mapRect
     private static float ix0, ix1, iz0, iz1;       // interior de la manzana
+    private static float blkX0, blkX1, blkZ0, blkZ1;
+    private static int fenceType;
+    private static boolean fenceBrick;
     private static final float[] LW = new float[40];
     private static final int[] FL = new int[40];
+    private static float[] ovl = new float[7 * 64];
+    private static int ovlN;
 
     // ---------- Geometría de la grilla ----------
 
@@ -110,15 +159,66 @@ public class CityWorld {
         return r < 0 ? 0 : (r > ROWS - 1 ? ROWS - 1 : r);
     }
 
-    // Altura del piso: 0 en la calle, CURB sobre vereda, jardines y cantero
-    public static float groundY(float x, float z) {
-        int c = colAt(x), r = rowAt(z);
+    private static int hash(int c, int r) {
+        return ((c * 73856093) ^ (r * 19349663)) & 0x7fffffff;
+    }
+
+    // Qué hay en cada manzana (fijo, siempre igual)
+    public static int blockType(int c, int r) {
+        if (c == AVENUE_COL || r >= ROWS - 1) return T_HOUSES;
+        if (c == 4 && r == 3) return T_PLAZA;
+        if (c == 4 && r == 4) return T_CHURCH;
+        if (c == 1 && r == 5) return T_PARK;
+        if (c == 9 && r == 3) return T_PLAZA;
+        if (c == 11 && r == 2) return T_STADIUM;
+        if (c == 8 && r == 4) return T_PARK;
+        if ((c == 8 && r == 1) || (c == 9 && r == 6) || (c == 12 && r == 5)) return T_CANCHA;
+        return T_HOUSES;
+    }
+
+    private static boolean hasLagoon(int c, int r) {
+        return c >= 8 && blockType(c, r) == T_HOUSES && hash(c, r) % 100 < 22;
+    }
+
+    // Altura base del piso (sin puentes ni lagunas)
+    private static float baseGround(float x, float z, int c, int r) {
         if (r == ROWS - 1) return 0f;
-        if (z < rowZ0(r) + ROAD) return 0f;
+        float z0 = rowZ0(r);
+        if (z < z0 + ROAD) return 0f;
         if (c == AVENUE_COL) return (x > -4f && x < 4f) ? CURB : 0f;
         float x0 = colX0(c);
         if (c < AVENUE_COL) return x >= x0 + ROAD ? CURB : 0f;
-        return x <= x0 + BLOCK ? CURB : 0f;
+        float bx0 = x0, bx1 = x0 + BLOCK;
+        if (x > bx1) return 0f;
+        float bz0 = z0 + ROAD, bz1 = rowZ1(r);
+        float dz = Math.min(z - bz0, bz1 - z);
+        if (dz < BAND_B) return dz < TRENCH_W ? TRENCH_Y : BARRIO_Y;
+        float dx = Math.min(x - bx0, bx1 - x);
+        if (dx < BAND_B) return dx < TRENCH_W ? TRENCH_Y : BARRIO_Y;
+        return BARRIO_Y;
+    }
+
+    // Función 1: altura del piso en un punto (calle, vereda, cuneta, puente, laguna)
+    public float groundAt(float x, float z) {
+        int c = colAt(x), r = rowAt(z);
+        float g = baseGround(x, z, c, r);
+        Chunk ch = chunks[c][r];
+        if (ch == null) return g;
+        if (g < TRENCH_Y + 0.05f) {
+            float[] a = ch.br;
+            for (int i = 0; i < ch.brCount; i++) {
+                if (x >= a[i * 4] && x <= a[i * 4 + 2] && z >= a[i * 4 + 1] && z <= a[i * 4 + 3]) {
+                    return BARRIO_Y;
+                }
+            }
+        }
+        if (ch.lagOn) {
+            float dx = Math.abs(x - ch.lagCx), dz = Math.abs(z - ch.lagCz);
+            if (dx < ch.lagH - 0.3f && dz < ch.lagH - 0.3f && dx + dz < 2f * ch.lagH - ch.lagC - 0.4f) {
+                return LAG_Y;
+            }
+        }
+        return g;
     }
 
     // ---------- Carga y descarga ----------
@@ -129,7 +229,7 @@ public class CityWorld {
         return dx * dx + dz * dz;
     }
 
-    // Función 1: descarga los chunks lejanos y genera como máximo uno cercano por cuadro
+    // Función 2: descarga los chunks lejanos y genera como máximo uno cercano por cuadro
     public void update(float px, float pz) {
         float best = LOAD_R * LOAD_R;
         int bc = -1, br = -1;
@@ -173,7 +273,7 @@ public class CityWorld {
         return n;
     }
 
-    // Función 2: dibuja solo los chunks cercanos y dentro del campo de visión
+    // Función 3: dibuja solo los chunks cercanos y dentro del campo de visión
     public int draw(ShaderProgram sh, Frustum fr, float camX, float camZ) {
         int drawn = 0;
         float maxD2 = FOG_END * FOG_END;
@@ -194,7 +294,7 @@ public class CityWorld {
 
     // ---------- Colisiones ----------
 
-    // Función 3: saca al jugador (círculo) de los edificios, cercos y árboles
+    // Función 4: saca al jugador (círculo) de los edificios, cercos, muros y árboles
     public void collide(Player p, float radius) {
         int c0 = colAt(p.x), r0 = rowAt(p.z);
         for (int pass = 0; pass < 2; pass++) {
@@ -258,6 +358,8 @@ public class CityWorld {
         float x0 = colX0(c), x1 = colX1(c), z0 = rowZ0(r), z1 = rowZ1(r);
         B.reset();
         colN = 0;
+        brN = 0;
+        lagOn = false;
         Random rnd = new Random(7000L + c * 131L + r * 977L);
 
         if (c == AVENUE_COL) buildAvenue(x0, x1, z0, z1, r, rnd);
@@ -268,6 +370,13 @@ public class CityWorld {
         ch.mesh = new Mesh(B);
         ch.col = Arrays.copyOf(colBuf, colN * 4);
         ch.colCount = colN;
+        ch.br = Arrays.copyOf(brBuf, brN * 4);
+        ch.brCount = brN;
+        ch.lagOn = lagOn;
+        ch.lagCx = lagCx;
+        ch.lagCz = lagCz;
+        ch.lagH = lagH;
+        ch.lagC = lagC;
         ch.x0 = x0;
         ch.x1 = x1;
         ch.z0 = z0;
@@ -290,12 +399,24 @@ public class CityWorld {
         colN++;
     }
 
-    // Una cuadra con su calle (la calle este-oeste va al sur-bajo de la celda, la norte-sur al costado exterior)
+    private static void addBr(float x0, float z0, float x1, float z1) {
+        if (brN * 4 + 4 > brBuf.length) brBuf = Arrays.copyOf(brBuf, brBuf.length * 2);
+        int o = brN * 4;
+        brBuf[o] = x0;
+        brBuf[o + 1] = z0;
+        brBuf[o + 2] = x1;
+        brBuf[o + 3] = z1;
+        brN++;
+    }
+
+    // Una cuadra con su calle (la este-oeste va en el borde sur de la celda, la norte-sur en el costado exterior)
     private void buildCell(int c, int r, float x0, float x1, float z0, float z1, Random rnd) {
         boolean city = c < AVENUE_COL;
-        float lineA = city ? x0 + ROAD : x0;
-        float lineB = city ? x1 : x1 - ROAD;
-        roadAlongX(x0, x1, z0, ROAD, lineA, lineB);
+        if (city) {
+            roadAlongX(x0, x1, z0, ROAD, x0 + ROAD, x1);
+        } else {
+            dirtRect(x0, z0, x1, z0 + ROAD);
+        }
         if (r == ROWS - 1) return;
 
         float bz0 = z0 + ROAD, bz1 = z1;
@@ -304,13 +425,26 @@ public class CityWorld {
             bx0 = x0 + ROAD;
             bx1 = x1;
             roadX = x0;
+            roadAlongZ(roadX, ROAD, bz0, bz1);
         } else {
             bx0 = x0;
             bx1 = x0 + BLOCK;
             roadX = x0 + BLOCK;
+            dirtRect(roadX, bz0, roadX + ROAD, bz1);
         }
-        roadAlongZ(roadX, ROAD, bz0, bz1);
-        buildBlock(bx0, bx1, bz0, bz1, city, rnd);
+        buildBlock(c, r, bx0, bx1, bz0, bz1, city, rnd);
+    }
+
+    // Calle de tierra: parches de 8 m con tonos apenas distintos
+    private static void dirtRect(float xa, float za, float xb, float zb) {
+        for (float x = xa; x < xb - 0.01f; x += 8f) {
+            for (float z = za; z < zb - 0.01f; z += 8f) {
+                int k = (((int) Math.floor(x / 8f)) * 31 + ((int) Math.floor(z / 8f)) * 17) & 3;
+                float v = DIRT_V[k];
+                B.addTopQuad(x, z, Math.min(x + 8f, xb), Math.min(z + 8f, zb), 0f,
+                        DIRT[0] + v, DIRT[1] + v, DIRT[2] + v);
+            }
+        }
     }
 
     // Calle con eje en X: asfalto y línea central discontinua
@@ -360,7 +494,7 @@ public class CityWorld {
         B.addFaceZ(-4f, 4f, 0f, y, za, -1, CURB_C[0], CURB_C[1], CURB_C[2]);
         B.addFaceZ(-4f, 4f, 0f, y, zb, 1, CURB_C[0], CURB_C[1], CURB_C[2]);
 
-        for (float z = za + 7f; z < zb - 3f; z += 14f) tree(0f, z, rnd);
+        for (float z = za + 7f; z < zb - 3f; z += 14f) tree(0f, z, CURB, rnd);
         int i = 0;
         for (float z = za + 14f; z < zb - 3f; z += 28f) {
             lamp(i % 2 == 0 ? -2.4f : 2.4f, z);
@@ -381,32 +515,124 @@ public class CityWorld {
 
     // ---------- Manzana ----------
 
-    private void buildBlock(float bx0, float bx1, float bz0, float bz1, boolean city, Random rnd) {
+    private void buildBlock(int c, int r, float bx0, float bx1, float bz0, float bz1,
+                            boolean city, Random rnd) {
+        int type = blockType(c, r);
+        blkX0 = bx0;
+        blkX1 = bx1;
+        blkZ0 = bz0;
+        blkZ1 = bz1;
+        float s = city ? SIDEWALK : BAND_B;
+        ix0 = bx0 + s;
+        ix1 = bx1 - s;
+        iz0 = bz0 + s;
+        iz1 = bz1 - s;
+
+        if (city) cityBand(bx0, bx1, bz0, bz1);
+        else barrioBand(bx0, bx1, bz0, bz1);
+
+        switch (type) {
+            case T_PLAZA: plaza(city, rnd); break;
+            case T_PARK: park(city, rnd); break;
+            case T_CANCHA: cancha(rnd); break;
+            case T_STADIUM: stadium(); break;
+            case T_CHURCH: church(); break;
+            default:
+                if (city) {
+                    B.addTopQuad(ix0, iz0, ix1, iz1, CURB, PATIO[0], PATIO[1], PATIO[2]);
+                    float d = 22f;
+                    stripLots(SIDE_S, ix0, ix1, d, true, rnd);
+                    stripLots(SIDE_N, ix0, ix1, d, true, rnd);
+                    stripLots(SIDE_W, iz0 + d, iz1 - d, d, true, rnd);
+                    stripLots(SIDE_E, iz0 + d, iz1 - d, d, true, rnd);
+                } else {
+                    barrioHouses(c, r, rnd);
+                }
+                break;
+        }
+        if (city) sidewalkTrees(bx0, bx1, bz0, bz1, 14f, rnd);
+        else postes(bx0, bx1, bz0, bz1);
+    }
+
+    // Vereda del centro con cordón
+    private void cityBand(float bx0, float bx1, float bz0, float bz1) {
         float s = SIDEWALK, y = CURB;
         B.addTopQuad(bx0, bz0, bx1, bz0 + s, y, SIDEWALK_C[0], SIDEWALK_C[1], SIDEWALK_C[2]);
         B.addTopQuad(bx0, bz1 - s, bx1, bz1, y, SIDEWALK_C[0], SIDEWALK_C[1], SIDEWALK_C[2]);
         B.addTopQuad(bx0, bz0 + s, bx0 + s, bz1 - s, y, SIDEWALK_C[0], SIDEWALK_C[1], SIDEWALK_C[2]);
         B.addTopQuad(bx1 - s, bz0 + s, bx1, bz1 - s, y, SIDEWALK_C[0], SIDEWALK_C[1], SIDEWALK_C[2]);
-        float[] in = city ? PATIO : GRASS;
-        B.addTopQuad(bx0 + s, bz0 + s, bx1 - s, bz1 - s, y, in[0], in[1], in[2]);
-
-        // cordones
         B.addFaceZ(bx0, bx1, 0f, y, bz0, -1, CURB_C[0], CURB_C[1], CURB_C[2]);
         B.addFaceZ(bx0, bx1, 0f, y, bz1, 1, CURB_C[0], CURB_C[1], CURB_C[2]);
         B.addFaceX(bz0, bz1, 0f, y, bx0, -1, CURB_C[0], CURB_C[1], CURB_C[2]);
         B.addFaceX(bz0, bz1, 0f, y, bx1, 1, CURB_C[0], CURB_C[1], CURB_C[2]);
+    }
 
-        ix0 = bx0 + s;
-        ix1 = bx1 - s;
-        iz0 = bz0 + s;
-        iz1 = bz1 - s;
-        float d = city ? 22f : 26f;
-        stripLots(SIDE_S, ix0, ix1, d, city, rnd);
-        stripLots(SIDE_N, ix0, ix1, d, city, rnd);
-        stripLots(SIDE_W, iz0 + d, iz1 - d, d, city, rnd);
-        stripLots(SIDE_E, iz0 + d, iz1 - d, d, city, rnd);
+    // Franja del barrio: cuneta + vereda de tierra con 1 m de cemento al medio
+    private void barrioBand(float bx0, float bx1, float bz0, float bz1) {
+        bandAlongX(bx0, bx1, bz0, 1);
+        bandAlongX(bx0, bx1, bz1, -1);
+        bandAlongZ(bz0 + BAND_B, bz1 - BAND_B, bx0, 1);
+        bandAlongZ(bz0 + BAND_B, bz1 - BAND_B, bx1, -1);
+    }
 
-        sidewalkTrees(bx0, bx1, bz0, bz1, city ? 14f : 17f, rnd);
+    private static void topZ(float xa, float xb, float za, float zb, float y, float[] c) {
+        B.addTopQuad(xa, Math.min(za, zb), xb, Math.max(za, zb), y, c[0], c[1], c[2]);
+    }
+
+    private static void topX(float xa, float xb, float za, float zb, float y, float[] c) {
+        B.addTopQuad(Math.min(xa, xb), za, Math.max(xa, xb), zb, y, c[0], c[1], c[2]);
+    }
+
+    // Franja a lo largo de X. zEdge es el borde de la manzana; dir = +1 si el interior queda hacia +Z
+    private static void bandAlongX(float xa, float xb, float zEdge, int dir) {
+        float zt = zEdge + dir * TRENCH_W;
+        float zc0 = zt + dir * 0.9f, zc1 = zc0 + dir * 1.0f, zv = zEdge + dir * BAND_B;
+        float lo = Math.min(zEdge, zt), hi = Math.max(zEdge, zt);
+        topZ(xa, xb, zEdge, zt, TRENCH_Y, TRENCH_BOTTOM);
+        B.addFaceZ(xa, xb, TRENCH_Y, 0f, zEdge, dir, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
+        B.addFaceZ(xa, xb, TRENCH_Y, BARRIO_Y, zt, -dir, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
+        B.addFaceX(lo, hi, TRENCH_Y, 0f, xa, 1, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
+        B.addFaceX(lo, hi, TRENCH_Y, 0f, xb, -1, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
+        topZ(xa, xb, zt, zc0, BARRIO_Y, VEREDA_T);
+        topZ(xa, xb, zc0, zc1, BARRIO_Y, CEMENT);
+        topZ(xa, xb, zc1, zv, BARRIO_Y, VEREDA_T);
+    }
+
+    // Franja a lo largo de Z entre za y zb. xEdge es el borde de la manzana
+    private static void bandAlongZ(float za, float zb, float xEdge, int dir) {
+        float xt = xEdge + dir * TRENCH_W;
+        float xc0 = xt + dir * 0.9f, xc1 = xc0 + dir * 1.0f, xv = xEdge + dir * BAND_B;
+        float lo = Math.min(xEdge, xt), hi = Math.max(xEdge, xt);
+        topX(xEdge, xt, za, zb, TRENCH_Y, TRENCH_BOTTOM);
+        B.addFaceX(za, zb, TRENCH_Y, 0f, xEdge, dir, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
+        B.addFaceX(za, zb, TRENCH_Y, BARRIO_Y, xt, -dir, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
+        B.addFaceZ(lo, hi, TRENCH_Y, BARRIO_Y, za, 1, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
+        B.addFaceZ(lo, hi, TRENCH_Y, BARRIO_Y, zb, -1, DIRT_DARK[0], DIRT_DARK[1], DIRT_DARK[2]);
+        topX(xt, xc0, za, zb, BARRIO_Y, VEREDA_T);
+        topX(xc0, xc1, za, zb, BARRIO_Y, CEMENT);
+        topX(xc1, xv, za, zb, BARRIO_Y, VEREDA_T);
+    }
+
+    // Puente sobre la cuneta, frente a un portón. wood: madera o cemento
+    private static void bridge(int side, float u0, float u1, boolean wood) {
+        float x0, x1, z0, z1;
+        switch (side) {
+            case SIDE_S:
+                x0 = u0; x1 = u1; z0 = blkZ0; z1 = blkZ0 + TRENCH_W;
+                break;
+            case SIDE_N:
+                x0 = u0; x1 = u1; z0 = blkZ1 - TRENCH_W; z1 = blkZ1;
+                break;
+            case SIDE_W:
+                z0 = u0; z1 = u1; x0 = blkX0; x1 = blkX0 + TRENCH_W;
+                break;
+            default:
+                z0 = u0; z1 = u1; x0 = blkX1 - TRENCH_W; x1 = blkX1;
+                break;
+        }
+        float[] col = wood ? WOOD : CEMENT;
+        B.addBox(x0, TRENCH_Y + 0.1f, z0, x1, BARRIO_Y, z1, col[0], col[1], col[2]);
+        addBr(x0, z0, x1, z1);
     }
 
     // Convierte coordenadas de lote (u a lo largo de la calle, v hacia adentro) al mundo
@@ -443,7 +669,7 @@ public class CityWorld {
         return CURB + SHOP_H + (floors - 1) * FLOOR_H;
     }
 
-    // Función 4: llena un lado de la manzana con edificios (centro) o casas (barrio)
+    // Función 5: llena un lado de la manzana con edificios (centro) o casas (barrio)
     private void stripLots(int side, float uA, float uB, float d, boolean city, Random rnd) {
         int n = splitLots(uB - uA, city ? 12f : 13f, rnd);
         for (int i = 0; i < n; i++) FL[i] = 2 + rnd.nextInt(7);
@@ -459,9 +685,11 @@ public class CityWorld {
                 cityBuilding(side, x0, x1, z0, z1, FL[i], hLow, hHigh, rnd);
                 addCol(x0, z0, x1, z1);
             } else {
-                barrioHouse(side, u0, u1, rnd);
+                divider(side, u0);
+                barrioLot(side, u0, u1, i, n, rnd);
             }
         }
+        if (!city) divider(side, uB);
     }
 
     // ---------- Fachadas ----------
@@ -522,6 +750,15 @@ public class CityWorld {
         }
     }
 
+    // Caja con cuatro paredes lisas (sin la que mira al frente) y sin techo
+    private static void sidesOf(int side, float x0, float x1, float z0, float z1,
+                                float y0, float y1, float[] wall) {
+        plainFace(side ^ 1, x0, x1, z0, z1, y0, y1, dark(wall, 0.88f));
+        int lowFace = side < 2 ? 2 : 0, highFace = side < 2 ? 3 : 1;
+        plainFace(lowFace, x0, x1, z0, z1, y0, y1, dark(wall, 0.80f));
+        plainFace(highFace, x0, x1, z0, z1, y0, y1, dark(wall, 0.80f));
+    }
+
     // Edificio del centro: local con toldo en planta baja y pisos con ventanas
     private void cityBuilding(int side, float x0, float x1, float z0, float z1, int floors,
                               float hLow, float hHigh, Random rnd) {
@@ -557,12 +794,89 @@ public class CityWorld {
         B.addTopQuad(x0, z0, x1, z1, top, 0.40f, 0.40f, 0.42f);
     }
 
-    // Casa de barrio: frente con cerco y portón, techo a cuatro aguas, jardín
+    // ---------- Barrio: casas, cercos y kioscos ----------
+
+    // Función 6: manzana de casas, con laguna en algunas
+    private void barrioHouses(int c, int r, Random rnd) {
+        int h = hash(c + 5, r + 9);
+        fenceType = (h % 100) < 30 ? FENCE_WALL : FENCE_WIRE;
+        fenceBrick = ((h / 100) & 1) == 0;
+        float d = 26f;
+        if (hasLagoon(c, r)) {
+            float cx = (ix0 + ix1) * 0.5f, cz = (iz0 + iz1) * 0.5f;
+            float hh = 10f + (h % 5);
+            float cut = hh * 0.4f;
+            float kx0 = cx - hh, kx1 = cx + hh, kz0 = cz - hh, kz1 = cz + hh;
+            B.addTopQuad(ix0, iz0, kx0, iz1, BARRIO_Y, GRASS_DRY[0], GRASS_DRY[1], GRASS_DRY[2]);
+            B.addTopQuad(kx1, iz0, ix1, iz1, BARRIO_Y, GRASS_DRY[0], GRASS_DRY[1], GRASS_DRY[2]);
+            B.addTopQuad(kx0, iz0, kx1, kz0, BARRIO_Y, GRASS_DRY[0], GRASS_DRY[1], GRASS_DRY[2]);
+            B.addTopQuad(kx0, kz1, kx1, iz1, BARRIO_Y, GRASS_DRY[0], GRASS_DRY[1], GRASS_DRY[2]);
+            lagoon(cx, cz, hh, cut, BARRIO_Y);
+        } else {
+            B.addTopQuad(ix0, iz0, ix1, iz1, BARRIO_Y, GRASS_DRY[0], GRASS_DRY[1], GRASS_DRY[2]);
+        }
+        stripLots(SIDE_S, ix0, ix1, d, false, rnd);
+        stripLots(SIDE_N, ix0, ix1, d, false, rnd);
+        stripLots(SIDE_W, iz0 + d, iz1 - d, d, false, rnd);
+        stripLots(SIDE_E, iz0 + d, iz1 - d, d, false, rnd);
+    }
+
+    // Laguna en forma de octógono dentro del cuadrado [cx-h, cx+h] x [cz-h, cz+h]
+    private static void lagoon(float cx, float cz, float h, float cut, float gy) {
+        float a = h - cut;
+        float[] w = WATER, m = MUD;
+        B.addTopQuad(cx - a, cz - h, cx + a, cz + h, LAG_Y, w[0], w[1], w[2]);
+        B.addTopQuad(cx - h, cz - a, cx - a, cz + a, LAG_Y, w[0], w[1], w[2]);
+        B.addTopQuad(cx + a, cz - a, cx + h, cz + a, LAG_Y, w[0], w[1], w[2]);
+        B.addTopTri(cx - a, cz - h, cx - h, cz - a, cx - a, cz - a, LAG_Y, w[0], w[1], w[2]);
+        B.addTopTri(cx + a, cz - h, cx + h, cz - a, cx + a, cz - a, LAG_Y, w[0], w[1], w[2]);
+        B.addTopTri(cx - a, cz + h, cx - h, cz + a, cx - a, cz + a, LAG_Y, w[0], w[1], w[2]);
+        B.addTopTri(cx + a, cz + h, cx + h, cz + a, cx + a, cz + a, LAG_Y, w[0], w[1], w[2]);
+        // esquinas del cuadrado a nivel del piso
+        B.addTopTri(cx - h, cz - h, cx - a, cz - h, cx - h, cz - a, gy, m[0], m[1], m[2]);
+        B.addTopTri(cx + h, cz - h, cx + a, cz - h, cx + h, cz - a, gy, m[0], m[1], m[2]);
+        B.addTopTri(cx - h, cz + h, cx - a, cz + h, cx - h, cz + a, gy, m[0], m[1], m[2]);
+        B.addTopTri(cx + h, cz + h, cx + a, cz + h, cx + h, cz + a, gy, m[0], m[1], m[2]);
+        // bordes
+        B.addFaceZ(cx - a, cx + a, LAG_Y, gy, cz - h, 1, m[0], m[1], m[2]);
+        B.addFaceZ(cx - a, cx + a, LAG_Y, gy, cz + h, -1, m[0], m[1], m[2]);
+        B.addFaceX(cz - a, cz + a, LAG_Y, gy, cx - h, 1, m[0], m[1], m[2]);
+        B.addFaceX(cz - a, cz + a, LAG_Y, gy, cx + h, -1, m[0], m[1], m[2]);
+        float q = 0.70711f;
+        B.addWall(cx - a, cz - h, cx - h, cz - a, LAG_Y, gy, q, q, m[0], m[1], m[2]);
+        B.addWall(cx + a, cz - h, cx + h, cz - a, LAG_Y, gy, -q, q, m[0], m[1], m[2]);
+        B.addWall(cx - a, cz + h, cx - h, cz + a, LAG_Y, gy, q, -q, m[0], m[1], m[2]);
+        B.addWall(cx + a, cz + h, cx + h, cz + a, LAG_Y, gy, -q, -q, m[0], m[1], m[2]);
+        lagOn = true;
+        lagCx = cx;
+        lagCz = cz;
+        lagH = h;
+        lagC = cut;
+    }
+
+    private void barrioLot(int side, float u0, float u1, int i, int n, Random rnd) {
+        float mid = (u0 + u1) * 0.5f;
+        bridge(side, mid - 1.2f, mid + 1.2f, rnd.nextBoolean());
+        if (i > 0 && i < n - 1 && rnd.nextInt(9) == 0) {
+            kiosk(side, u0, u1, rnd);
+            return;
+        }
+        barrioHouse(side, u0, u1, rnd);
+        // frente con portón en el medio
+        fenceLine(side, u0 + 0.1f, 0.2f, mid - 1.2f, 0.2f);
+        fenceLine(side, mid + 1.2f, 0.2f, u1 - 0.1f, 0.2f);
+    }
+
+    // Casa de ladrillo (a la vista) o con revoque, techo de chapa
     private void barrioHouse(int side, float u0, float u1, Random rnd) {
-        float[] wall = FACADE[rnd.nextInt(FACADE.length)];
-        float[] roof = ROOF[rnd.nextInt(ROOF.length)];
-        float m = 1.6f, sb = 3.5f, hd = 11f, hh = 3.0f;
-        float y0 = CURB, yt = CURB + hh;
+        boolean brick = rnd.nextInt(100) < 65;
+        float[] wall = brick ? BRICK[rnd.nextInt(BRICK.length)] : FACADE[rnd.nextInt(FACADE.length)];
+        float[] roof = CHAPA[rnd.nextInt(CHAPA.length)];
+        float m = 1.4f + rnd.nextFloat() * 1.0f;
+        float sb = 3.0f + rnd.nextFloat() * 1.5f;
+        float hd = 8f + rnd.nextFloat() * 4f;
+        float hh = 2.7f + rnd.nextFloat() * 0.4f;
+        float y0 = BARRIO_Y, yt = BARRIO_Y + hh;
 
         mapRect(side, u0 + m, u1 - m, sb, sb + hd);
         float x0 = rx0, x1 = rx1, z0 = rz0, z1 = rz1;
@@ -570,32 +884,392 @@ public class CityWorld {
         float len = faceZ ? x1 - x0 : z1 - z0;
         facadeBand(side, x0, x1, z0, z1, y0, hh, 0.9f, 1.3f, Math.max(2, (int) (len / 3.2f)),
                 1.3f, wall, GLASS);
-        plainFace(side ^ 1, x0, x1, z0, z1, y0, yt, dark(wall, 0.88f));
-        int lowFace = side < 2 ? 2 : 0, highFace = side < 2 ? 3 : 1;
-        plainFace(lowFace, x0, x1, z0, z1, y0, yt, dark(wall, 0.80f));
-        plainFace(highFace, x0, x1, z0, z1, y0, yt, dark(wall, 0.80f));
+        sidesOf(side, x0, x1, z0, z1, y0, yt, wall);
 
+        // techo de chapa: a dos aguas (la mayoría) o a cuatro aguas
+        boolean hip = rnd.nextInt(5) == 0;
         float bhx = (x1 - x0) * 0.5f + 0.4f, bhz = (z1 - z0) * 0.5f + 0.4f;
-        float thx = Math.max(0.3f, bhx - 3.0f), thz = Math.max(0.3f, bhz - 3.0f);
-        B.addFrustumAt((x0 + x1) * 0.5f, (z0 + z1) * 0.5f, yt, bhx, bhz, yt + 1.6f, thx, thz,
+        float thx, thz, rise;
+        if (hip) {
+            thx = Math.max(0.3f, bhx - 2.5f);
+            thz = Math.max(0.3f, bhz - 2.5f);
+            rise = 1.3f;
+        } else if (faceZ) {
+            thx = 0.1f;
+            thz = bhz;
+            rise = 1.2f + rnd.nextFloat() * 0.5f;
+        } else {
+            thx = bhx;
+            thz = 0.1f;
+            rise = 1.2f + rnd.nextFloat() * 0.5f;
+        }
+        B.addFrustumAt((x0 + x1) * 0.5f, (z0 + z1) * 0.5f, yt, bhx, bhz, yt + rise, thx, thz,
                 roof[0], roof[1], roof[2]);
         addCol(x0, z0, x1, z1);
 
-        // cerco bajo con portón en el medio
-        float mid = (u0 + u1) * 0.5f;
-        mapRect(side, u0 + 0.1f, mid - 1.2f, 0.1f, 0.3f);
-        B.addBox(rx0, y0, rz0, rx1, y0 + 1.1f, rz1, FENCE[0], FENCE[1], FENCE[2]);
-        addCol(rx0, rz0, rx1, rz1);
-        mapRect(side, mid + 1.2f, u1 - 0.1f, 0.1f, 0.3f);
-        B.addBox(rx0, y0, rz0, rx1, y0 + 1.1f, rz1, FENCE[0], FENCE[1], FENCE[2]);
-        addCol(rx0, rz0, rx1, rz1);
+        // galería con techo de chapa en algunas casas
+        if (rnd.nextInt(100) < 30) {
+            mapRect(side, u0 + m - 0.2f, u1 - m + 0.2f, sb - 2.4f, sb);
+            B.addBox(rx0, y0 + 2.4f, rz0, rx1, y0 + 2.55f, rz1, roof[0], roof[1], roof[2]);
+            float pu = u0 + m + 0.1f;
+            mapRect(side, pu - 0.06f, pu + 0.06f, sb - 2.2f - 0.06f, sb - 2.2f + 0.06f);
+            B.addPost(rx0, y0, rz0, rx1, y0 + 2.4f, rz1, WOOD[0], WOOD[1], WOOD[2]);
+            pu = u1 - m - 0.1f;
+            mapRect(side, pu - 0.06f, pu + 0.06f, sb - 2.2f - 0.06f, sb - 2.2f + 0.06f);
+            B.addPost(rx0, y0, rz0, rx1, y0 + 2.4f, rz1, WOOD[0], WOOD[1], WOOD[2]);
+        }
 
         // un árbol en el jardín de algunas casas
         if (rnd.nextInt(3) == 0) {
             float uu = u0 + (u1 - u0) * 0.2f;
-            mapRect(side, uu, uu, 2.0f, 2.0f);
-            tree(rx0, rz0, rnd);
+            mapRect(side, uu, uu, 1.6f, 1.6f);
+            tree(rx0, rz0, BARRIO_Y, rnd);
         }
+    }
+
+    // Kiosco: cuerpo chico con ventanón, toldo y cartel
+    private void kiosk(int side, float u0, float u1, Random rnd) {
+        float[] body = rnd.nextBoolean() ? BRICK[rnd.nextInt(BRICK.length)]
+                : FACADE[rnd.nextInt(FACADE.length)];
+        float[] shop = SHOP[rnd.nextInt(SHOP.length)];
+        float uc = (u0 + u1) * 0.5f, yb = BARRIO_Y, h = 2.8f;
+
+        mapRect(side, uc - 2.5f, uc + 2.5f, 0.9f, 5.4f);
+        float x0 = rx0, x1 = rx1, z0 = rz0, z1 = rz1;
+        facadeBand(side, x0, x1, z0, z1, yb, h, 0.9f, 1.3f, 1, 3.2f, body, SHOPGLASS);
+        sidesOf(side, x0, x1, z0, z1, yb, yb + h, body);
+        float[] roof = CHAPA[rnd.nextInt(CHAPA.length)];
+        B.addTopQuad(x0, z0, x1, z1, yb + h, roof[0], roof[1], roof[2]);
+        addCol(x0, z0, x1, z1);
+
+        mapRect(side, uc - 2.8f, uc + 2.8f, 0.2f, 0.9f);
+        B.addBox(rx0, yb + 2.3f, rz0, rx1, yb + 2.5f, rz1, shop[0], shop[1], shop[2]);
+        mapRect(side, uc - 2.5f, uc + 2.5f, 0.85f, 1.0f);
+        B.addBox(rx0, yb + h, rz0, rx1, yb + h + 0.9f, rz1, shop[0], shop[1], shop[2]);
+    }
+
+    // Línea de cerco entre dos puntos (u, v) del lote: alambrado con postes o muro
+    private void fenceLine(int side, float ua, float va, float ub, float vb) {
+        float yb = BARRIO_Y;
+        if (fenceType == FENCE_WALL) {
+            float[] c = fenceBrick ? BRICK[0] : CEMENT;
+            float t = 0.12f;
+            if (Math.abs(ub - ua) >= Math.abs(vb - va)) mapRect(side, ua, ub, va - t, va + t);
+            else mapRect(side, ua - t, ua + t, va, vb);
+            B.addBox(rx0, yb, rz0, rx1, yb + 1.9f, rz1, c[0], c[1], c[2]);
+            addCol(rx0, rz0, rx1, rz1);
+            return;
+        }
+        float len = (float) Math.sqrt((ub - ua) * (ub - ua) + (vb - va) * (vb - va));
+        if (len < 0.3f) return;
+        int np = Math.max(2, (int) Math.ceil(len / 4f) + 1);
+        for (int k = 0; k < np; k++) {
+            float f = (float) k / (np - 1);
+            float pu = ua + (ub - ua) * f, pv = va + (vb - va) * f;
+            mapRect(side, pu - 0.05f, pu + 0.05f, pv - 0.05f, pv + 0.05f);
+            B.addPost(rx0, yb, rz0, rx1, yb + 1.3f, rz1, WOOD[0], WOOD[1], WOOD[2]);
+        }
+        mapRect(side, ua, ua, va, va);
+        float ax = rx0, az = rz0;
+        mapRect(side, ub, ub, vb, vb);
+        B.addRibbon(ax, az, rx0, rz0, yb + 0.5f, yb + 0.6f, WIRE[0], WIRE[1], WIRE[2]);
+        B.addRibbon(ax, az, rx0, rz0, yb + 1.0f, yb + 1.1f, WIRE[0], WIRE[1], WIRE[2]);
+        float t = 0.1f;
+        if (Math.abs(ub - ua) >= Math.abs(vb - va)) mapRect(side, ua, ub, va - t, va + t);
+        else mapRect(side, ua - t, ua + t, va, vb);
+        addCol(rx0, rz0, rx1, rz1);
+    }
+
+    // Cerco que separa lotes vecinos (solo en la parte de las casas, el fondo queda abierto)
+    private void divider(int side, float u) {
+        fenceLine(side, u, 0.3f, u, 17.5f);
+    }
+
+    // Postes de luz de madera sobre la vereda de tierra
+    private static void postes(float bx0, float bx1, float bz0, float bz1) {
+        for (float x = bx0 + 14f; x < bx1 - 10f; x += 28f) {
+            poste(x, bz0 + 1.65f);
+            poste(x + 14f, bz1 - 1.65f);
+        }
+    }
+
+    private static void poste(float x, float z) {
+        B.addPost(x - 0.1f, BARRIO_Y, z - 0.1f, x + 0.1f, 6.5f, z + 0.1f, WOOD[0], WOOD[1], WOOD[2]);
+        B.addBox(x - 0.7f, 6.1f, z - 0.05f, x + 0.7f, 6.25f, z + 0.05f, WOOD[0], WOOD[1], WOOD[2]);
+        B.addBox(x - 0.2f, 6.5f, z - 0.2f, x + 0.2f, 6.7f, z + 0.2f, LAMP[0], LAMP[1], LAMP[2]);
+        addCol(x - 0.15f, z - 0.15f, x + 0.15f, z + 0.15f);
+    }
+
+    // ---------- Manzanas especiales ----------
+
+    private static void ovClear() {
+        ovlN = 0;
+    }
+
+    private static void ov(float x0, float z0, float x1, float z1, float[] c) {
+        if (ovlN * 7 + 7 > ovl.length) ovl = Arrays.copyOf(ovl, ovl.length * 2);
+        int o = ovlN * 7;
+        ovl[o] = x0;
+        ovl[o + 1] = z0;
+        ovl[o + 2] = x1;
+        ovl[o + 3] = z1;
+        ovl[o + 4] = c[0];
+        ovl[o + 5] = c[1];
+        ovl[o + 6] = c[2];
+        ovlN++;
+    }
+
+    // Pinta un rectángulo como grilla: cada celda toma el color del último rectángulo que la cubre.
+    // Así nada se superpone (sin parpadeos). hole = deja un hueco (para una laguna)
+    private static void paintGrid(float x0, float z0, float x1, float z1, float y, float[] base,
+                                  boolean hole, float hx0, float hz0, float hx1, float hz1) {
+        int m = 2 + ovlN * 2 + (hole ? 2 : 0);
+        float[] xs = new float[m], zs = new float[m];
+        int nx = 0, nz = 0;
+        xs[nx++] = x0;
+        xs[nx++] = x1;
+        zs[nz++] = z0;
+        zs[nz++] = z1;
+        for (int k = 0; k < ovlN; k++) {
+            xs[nx++] = Math.max(x0, Math.min(x1, ovl[k * 7]));
+            xs[nx++] = Math.max(x0, Math.min(x1, ovl[k * 7 + 2]));
+            zs[nz++] = Math.max(z0, Math.min(z1, ovl[k * 7 + 1]));
+            zs[nz++] = Math.max(z0, Math.min(z1, ovl[k * 7 + 3]));
+        }
+        if (hole) {
+            xs[nx++] = Math.max(x0, Math.min(x1, hx0));
+            xs[nx++] = Math.max(x0, Math.min(x1, hx1));
+            zs[nz++] = Math.max(z0, Math.min(z1, hz0));
+            zs[nz++] = Math.max(z0, Math.min(z1, hz1));
+        }
+        Arrays.sort(xs, 0, nx);
+        Arrays.sort(zs, 0, nz);
+        for (int i = 0; i < nx - 1; i++) {
+            if (xs[i + 1] - xs[i] < 0.001f) continue;
+            for (int j = 0; j < nz - 1; j++) {
+                if (zs[j + 1] - zs[j] < 0.001f) continue;
+                float cx = (xs[i] + xs[i + 1]) * 0.5f, cz = (zs[j] + zs[j + 1]) * 0.5f;
+                if (hole && cx > hx0 && cx < hx1 && cz > hz0 && cz < hz1) continue;
+                float cr = base[0], cg = base[1], cb = base[2];
+                for (int k = 0; k < ovlN; k++) {
+                    int o = k * 7;
+                    if (cx > ovl[o] && cx < ovl[o + 2] && cz > ovl[o + 1] && cz < ovl[o + 3]) {
+                        cr = ovl[o + 4];
+                        cg = ovl[o + 5];
+                        cb = ovl[o + 6];
+                    }
+                }
+                B.addTopQuad(xs[i], zs[j], xs[i + 1], zs[j + 1], y, cr, cg, cb);
+            }
+        }
+    }
+
+    private static void bench(float x, float z, float y, boolean alongX) {
+        float hx = alongX ? 0.8f : 0.25f, hz = alongX ? 0.25f : 0.8f;
+        B.addBox(x - hx, y + 0.4f, z - hz, x + hx, y + 0.5f, z + hz, BENCH[0], BENCH[1], BENCH[2]);
+        if (alongX) B.addBox(x - hx, y + 0.5f, z + hz - 0.06f, x + hx, y + 0.95f, z + hz, BENCH[0], BENCH[1], BENCH[2]);
+        else B.addBox(x + hx - 0.06f, y + 0.5f, z - hz, x + hx, y + 0.95f, z + hz, BENCH[0], BENCH[1], BENCH[2]);
+        B.addPost(x - hx, y, z - hz, x - hx + 0.1f, y + 0.4f, z - hz + 0.1f, POLE[0], POLE[1], POLE[2]);
+        B.addPost(x + hx - 0.1f, y, z + hz - 0.1f, x + hx, y + 0.4f, z + hz, POLE[0], POLE[1], POLE[2]);
+        addCol(x - hx, z - hz, x + hx, z + hz);
+    }
+
+    private static void fountain(float cx, float cz, float y) {
+        B.addPrism(cx, cz, y, 4.2f, y + 0.7f, 4.2f, 10, false, STONE[0], STONE[1], STONE[2]);
+        B.addPrism(cx, cz, y + 0.5f, 3.7f, y + 0.76f, 3.7f, 10, false, WATERF[0], WATERF[1], WATERF[2]);
+        B.addPrism(cx, cz, y + 0.7f, 0.5f, y + 2.4f, 0.5f, 8, false, STONE[0], STONE[1], STONE[2]);
+        B.addPrism(cx, cz, y + 2.2f, 0.4f, y + 2.7f, 1.5f, 8, true, STONE[0], STONE[1], STONE[2]);
+        B.addPrism(cx, cz, y + 2.6f, 1.3f, y + 2.78f, 1.3f, 8, false, WATERF[0], WATERF[1], WATERF[2]);
+        addCol(cx - 4.2f, cz - 4.2f, cx + 4.2f, cz + 4.2f);
+    }
+
+    // Árboles repartidos al azar dentro de un rectángulo, esquivando dos franjas (los caminos)
+    private static void scatterTrees(float x0, float z0, float x1, float z1, float y, int count,
+                                     float cx, float cz, float pathHalf, float clearR, Random rnd) {
+        for (int i = 0; i < count; i++) {
+            float x = x0 + 3f + rnd.nextFloat() * (x1 - x0 - 6f);
+            float z = z0 + 3f + rnd.nextFloat() * (z1 - z0 - 6f);
+            if (Math.abs(x - cx) < pathHalf + 1.5f || Math.abs(z - cz) < pathHalf + 1.5f) continue;
+            if (Math.abs(x - cx) < clearR && Math.abs(z - cz) < clearR) continue;
+            tree(x, z, y, rnd);
+        }
+    }
+
+    // Función 7: plaza con caminos en cruz, fuente central, bancos, faroles y árboles
+    private void plaza(boolean city, Random rnd) {
+        float y = city ? CURB : BARRIO_Y;
+        float cx = (ix0 + ix1) * 0.5f, cz = (iz0 + iz1) * 0.5f;
+        float[] path = city ? PAVE : DIRTPATH;
+        ovClear();
+        ov(ix0, cz - 3f, ix1, cz + 3f, path);
+        ov(cx - 3f, iz0, cx + 3f, iz1, path);
+        ov(cx - 8f, cz - 8f, cx + 8f, cz + 8f, path);
+        paintGrid(ix0, iz0, ix1, iz1, y, city ? GRASS : GRASS_DRY, false, 0, 0, 0, 0);
+        fountain(cx, cz, y);
+        for (int s = -1; s <= 1; s += 2) {
+            bench(cx + 14f * s, cz + 4.2f, y, true);
+            bench(cx + 14f * s, cz - 4.2f, y, true);
+            bench(cx + 4.2f, cz + 14f * s, y, false);
+            bench(cx - 4.2f, cz + 14f * s, y, false);
+            lamp(cx + 8.5f * s, cz + 8.5f);
+            lamp(cx + 8.5f * s, cz - 8.5f);
+        }
+        scatterTrees(ix0, iz0, ix1, iz1, y, 40, cx, cz, 3f, 8.5f, rnd);
+    }
+
+    // Parque con laguna al medio, caminos en cruz y muchos árboles
+    private void park(boolean city, Random rnd) {
+        float y = city ? CURB : BARRIO_Y;
+        float cx = (ix0 + ix1) * 0.5f, cz = (iz0 + iz1) * 0.5f;
+        float h = 11f, cut = 4.4f;
+        ovClear();
+        ov(ix0, cz - 2f, ix1, cz + 2f, city ? PAVE : DIRTPATH);
+        ov(cx - 2f, iz0, cx + 2f, iz1, city ? PAVE : DIRTPATH);
+        paintGrid(ix0, iz0, ix1, iz1, y, city ? GRASS : GRASS_DRY, true, cx - h, cz - h, cx + h, cz + h);
+        lagoon(cx, cz, h, cut, y);
+        for (int s = -1; s <= 1; s += 2) {
+            bench(cx + 17f * s, cz + 2.8f, y, true);
+            bench(cx + 2.8f, cz + 17f * s, y, false);
+            lamp(cx + 17f * s, cz - 3f);
+            lamp(cx - 3f, cz + 17f * s);
+        }
+        scatterTrees(ix0, iz0, ix1, iz1, y, 60, cx, cz, 2f, h + 2f, rnd);
+    }
+
+    // Arco de fútbol. dir: hacia dónde mira (+1 mira a +X)
+    private static void goal(float x, float z, float y, int dir) {
+        float w = 1.8f, hgt = 2.2f, t = 0.06f;
+        B.addPost(x - t, y, z - w - t, x + t, y + hgt, z - w + t, LINEW[0], LINEW[1], LINEW[2]);
+        B.addPost(x - t, y, z + w - t, x + t, y + hgt, z + w + t, LINEW[0], LINEW[1], LINEW[2]);
+        B.addBox(x - t, y + hgt - 0.1f, z - w - t, x + t, y + hgt + 0.05f, z + w + t,
+                LINEW[0], LINEW[1], LINEW[2]);
+        addCol(x - 0.15f, z - w - 0.15f, x + 0.15f, z - w + 0.15f);
+        addCol(x - 0.15f, z + w - 0.15f, x + 0.15f, z + w + 0.15f);
+    }
+
+    // Líneas de una cancha centrada en (cx, cz) con mitades hx, hz (ancho de línea 0.3)
+    private static void fieldLines(float cx, float cz, float hx, float hz, float pbD, float pbH) {
+        float w = 0.3f;
+        ov(cx - hx, cz - hz, cx + hx, cz - hz + w, LINEW);
+        ov(cx - hx, cz + hz - w, cx + hx, cz + hz, LINEW);
+        ov(cx - hx, cz - hz, cx - hx + w, cz + hz, LINEW);
+        ov(cx + hx - w, cz - hz, cx + hx, cz + hz, LINEW);
+        ov(cx - w * 0.5f, cz - hz, cx + w * 0.5f, cz + hz, LINEW);
+        // áreas
+        ov(cx - hx, cz - pbH, cx - hx + pbD, cz - pbH + w, LINEW);
+        ov(cx - hx, cz + pbH - w, cx - hx + pbD, cz + pbH, LINEW);
+        ov(cx - hx + pbD - w, cz - pbH, cx - hx + pbD, cz + pbH, LINEW);
+        ov(cx + hx - pbD, cz - pbH, cx + hx, cz - pbH + w, LINEW);
+        ov(cx + hx - pbD, cz + pbH - w, cx + hx, cz + pbH, LINEW);
+        ov(cx + hx - pbD, cz - pbH, cx + hx - pbD + w, cz + pbH, LINEW);
+    }
+
+    // Cancha de barrio: de tierra, con líneas, dos arcos y árboles en las esquinas
+    private void cancha(Random rnd) {
+        float y = BARRIO_Y;
+        float cx = (ix0 + ix1) * 0.5f, cz = (iz0 + iz1) * 0.5f;
+        float hx = 26f, hz = 16f;
+        ovClear();
+        ov(cx - hx, cz - hz, cx + hx, cz + hz, FIELD_DIRT);
+        fieldLines(cx, cz, hx, hz, 8f, 8f);
+        paintGrid(ix0, iz0, ix1, iz1, y, GRASS_DRY, false, 0, 0, 0, 0);
+        goal(cx - hx, cz, y, 1);
+        goal(cx + hx, cz, y, -1);
+        for (int s = -1; s <= 1; s += 2) {
+            tree(ix0 + 6f, cz + 20f * s, y, rnd);
+            tree(ix1 - 6f, cz + 20f * s, y, rnd);
+            tree(cx + 14f * s, iz0 + 5f, y, rnd);
+            tree(cx + 14f * s, iz1 - 5f, y, rnd);
+        }
+        bench(cx - 8f, cz + hz + 3f, y, true);
+        bench(cx + 8f, cz + hz + 3f, y, true);
+    }
+
+    // Estadio chico: cancha con líneas, tribunas altas al norte y al sur, muro con portón al sur
+    private void stadium() {
+        float y = BARRIO_Y;
+        float cx = (ix0 + ix1) * 0.5f, cz = (iz0 + iz1) * 0.5f;
+        float hx = 32f, hz = 20f;
+        ovClear();
+        ov(cx - hx, cz - hz, cx + hx, cz + hz, FIELD_GRASS);
+        fieldLines(cx, cz, hx, hz, 12f, 12f);
+        paintGrid(ix0, iz0, ix1, iz1, y, PATIO, false, 0, 0, 0, 0);
+
+        // tribunas: 4 escalones que suben hacia afuera
+        for (int s = -1; s <= 1; s += 2) {
+            for (int i = 0; i < 4; i++) {
+                float[] col = (i & 1) == 0 ? STAND_A : STAND_B;
+                float za = cz + s * (hz + 1f + 2.5f * i), zb = cz + s * (hz + 1f + 2.5f * (i + 1));
+                B.addBox(cx - 34f, y, Math.min(za, zb), cx + 34f, y + 0.8f + 0.8f * i, Math.max(za, zb),
+                        col[0], col[1], col[2]);
+            }
+            addCol(cx - 34f, Math.min(cz + s * (hz + 1f), cz + s * (hz + 11f)),
+                    cx + 34f, Math.max(cz + s * (hz + 1f), cz + s * (hz + 11f)));
+            // grada baja en cada cabecera
+            float xa = cx + s * (hx + 1f), xb = cx + s * (hx + 3.5f);
+            B.addBox(Math.min(xa, xb), y, cz - hz - 1f, Math.max(xa, xb), y + 1.0f, cz + hz + 1f,
+                    STAND_B[0], STAND_B[1], STAND_B[2]);
+            addCol(Math.min(xa, xb), cz - hz - 1f, Math.max(xa, xb), cz + hz + 1f);
+            goal(cx + s * hx, cz, y, -s);
+        }
+
+        // muro perimetral con portón al sur
+        float w = 40f, t = 0.5f, hgt = 3.5f;
+        B.addBox(cx - w, y, cz - w - t, cx + w, y + hgt, cz - w, BRICK[0][0], BRICK[0][1], BRICK[0][2]);
+        B.addBox(cx - w - t, y, cz - w, cx - w, y + hgt, cz + w, BRICK[0][0], BRICK[0][1], BRICK[0][2]);
+        B.addBox(cx + w, y, cz - w, cx + w + t, y + hgt, cz + w, BRICK[0][0], BRICK[0][1], BRICK[0][2]);
+        B.addBox(cx - w, y, cz + w, cx - 5f, y + hgt, cz + w + t, BRICK[0][0], BRICK[0][1], BRICK[0][2]);
+        B.addBox(cx + 5f, y, cz + w, cx + w, y + hgt, cz + w + t, BRICK[0][0], BRICK[0][1], BRICK[0][2]);
+        addCol(cx - w, cz - w - t, cx + w, cz - w);
+        addCol(cx - w - t, cz - w, cx - w, cz + w);
+        addCol(cx + w, cz - w, cx + w + t, cz + w);
+        addCol(cx - w, cz + w, cx - 5f, cz + w + t);
+        addCol(cx + 5f, cz + w, cx + w, cz + w + t);
+
+        // torres de iluminación
+        for (int sx = -1; sx <= 1; sx += 2) {
+            for (int sz = -1; sz <= 1; sz += 2) {
+                float px = cx + sx * 37f, pz = cz + sz * 37f;
+                B.addPost(px - 0.15f, y, pz - 0.15f, px + 0.15f, y + 16f, pz + 0.15f,
+                        POLE[0], POLE[1], POLE[2]);
+                B.addBox(px - 1.5f, y + 16f, pz - 0.6f, px + 1.5f, y + 16.5f, pz + 0.6f,
+                        LAMP[0], LAMP[1], LAMP[2]);
+                addCol(px - 0.2f, pz - 0.2f, px + 0.2f, pz + 0.2f);
+            }
+        }
+    }
+
+    // Iglesia con torre, mirando al norte (hacia la plaza)
+    private void church() {
+        float y = CURB;
+        float cx = (ix0 + ix1) * 0.5f;
+        B.addTopQuad(ix0, iz0, ix1, iz1, y, PATIO[0], PATIO[1], PATIO[2]);
+
+        float zf = iz0 + 8f;
+        // nave
+        float nx0 = cx - 8f, nx1 = cx + 8f, nz0 = zf + 3f, nz1 = zf + 33f, nh = 9f;
+        plainFace(0, nx0, nx1, nz0, nz1, y, y + nh, dark(CREAM, 0.95f));
+        plainFace(1, nx0, nx1, nz0, nz1, y, y + nh, dark(CREAM, 0.88f));
+        facadeBand(SIDE_W, nx0, nx1, nz0, nz1, y, nh, 3f, 3.5f, 5, 1.4f, CREAM, GLASS);
+        facadeBand(SIDE_E, nx0, nx1, nz0, nz1, y, nh, 3f, 3.5f, 5, 1.4f, CREAM, GLASS);
+        B.addFrustumAt(cx, (nz0 + nz1) * 0.5f, y + nh, 8.4f, 15.4f, y + nh + 4.2f, 0.1f, 15.4f,
+                ROOFR[0], ROOFR[1], ROOFR[2]);
+        addCol(nx0, nz0, nx1, nz1);
+
+        // torre con la puerta
+        float tx0 = cx - 4.5f, tx1 = cx + 4.5f, tz0 = zf, tz1 = zf + 9f, th = 22f;
+        facadeBand(SIDE_S, tx0, tx1, tz0, tz1, y, 5f, 0f, 3.6f, 1, 2.6f, CREAM, DOOR);
+        plainFace(0, tx0, tx1, tz0, tz1, y + 5f, y + th, CREAM);
+        plainFace(1, tx0, tx1, tz0, tz1, y, y + th, dark(CREAM, 0.88f));
+        plainFace(2, tx0, tx1, tz0, tz1, y, y + th, dark(CREAM, 0.80f));
+        plainFace(3, tx0, tx1, tz0, tz1, y, y + th, dark(CREAM, 0.80f));
+        B.addFrustumAt(cx, (tz0 + tz1) * 0.5f, y + th, 5.2f, 5.2f, y + th + 7f, 0.2f, 0.2f,
+                ROOFR[0], ROOFR[1], ROOFR[2]);
+        B.addBox(cx - 0.08f, y + th + 7f, (tz0 + tz1) * 0.5f - 0.08f, cx + 0.08f, y + th + 8.8f,
+                (tz0 + tz1) * 0.5f + 0.08f, LAMP[0], LAMP[1], LAMP[2]);
+        B.addBox(cx - 0.5f, y + th + 8.0f, (tz0 + tz1) * 0.5f - 0.08f, cx + 0.5f, y + th + 8.15f,
+                (tz0 + tz1) * 0.5f + 0.08f, LAMP[0], LAMP[1], LAMP[2]);
+        addCol(tx0, tz0, tx1, tz1);
     }
 
     // ---------- Vegetación y mobiliario ----------
@@ -603,29 +1277,27 @@ public class CityWorld {
     private void sidewalkTrees(float bx0, float bx1, float bz0, float bz1, float spacing, Random rnd) {
         float t = 1.2f;
         for (float x = bx0 + 9f; x < bx1 - 8f; x += spacing) {
-            if (rnd.nextInt(4) != 0) tree(x, bz0 + t, rnd);
-            if (rnd.nextInt(4) != 0) tree(x, bz1 - t, rnd);
+            if (rnd.nextInt(4) != 0) tree(x, bz0 + t, CURB, rnd);
+            if (rnd.nextInt(4) != 0) tree(x, bz1 - t, CURB, rnd);
         }
         for (float z = bz0 + 9f; z < bz1 - 8f; z += spacing) {
-            if (rnd.nextInt(4) != 0) tree(bx0 + t, z, rnd);
-            if (rnd.nextInt(4) != 0) tree(bx1 - t, z, rnd);
+            if (rnd.nextInt(4) != 0) tree(bx0 + t, z, CURB, rnd);
+            if (rnd.nextInt(4) != 0) tree(bx1 - t, z, CURB, rnd);
         }
     }
 
-    private static void tree(float x, float z, Random rnd) {
+    // Árbol de copa redonda (hexágonos apilados)
+    private static void tree(float x, float z, float y, Random rnd) {
         float s = 0.9f + rnd.nextFloat() * 0.4f;
         float g = rnd.nextFloat() * 0.12f;
-        B.addBox(x - 0.18f, CURB, z - 0.18f, x + 0.18f, CURB + 2.3f, z + 0.18f,
-                TRUNK[0], TRUNK[1], TRUNK[2]);
-        B.addFrustumAt(x, z, CURB + 2.0f, 1.4f * s, 1.4f * s, CURB + 4.2f, 1.0f * s, 1.0f * s,
-                0.20f + g, 0.50f + g, 0.20f);
-        B.addFrustumAt(x, z, CURB + 4.2f, 1.0f * s, 1.0f * s, CURB + 5.4f, 0.3f * s, 0.3f * s,
-                0.22f + g, 0.55f + g, 0.22f);
+        B.addPost(x - 0.18f, y, z - 0.18f, x + 0.18f, y + 2.3f, z + 0.18f, TRUNK[0], TRUNK[1], TRUNK[2]);
+        B.addPrism(x, z, y + 2.0f, 1.5f * s, y + 4.2f, 1.1f * s, 6, true, 0.20f + g, 0.50f + g, 0.20f);
+        B.addPrism(x, z, y + 4.2f, 1.1f * s, y + 5.6f, 0f, 6, false, 0.22f + g, 0.55f + g, 0.22f);
         addCol(x - 0.25f, z - 0.25f, x + 0.25f, z + 0.25f);
     }
 
     private static void lamp(float x, float z) {
-        B.addBox(x - 0.07f, CURB, z - 0.07f, x + 0.07f, 7.0f, z + 0.07f, POLE[0], POLE[1], POLE[2]);
+        B.addPost(x - 0.07f, CURB, z - 0.07f, x + 0.07f, 7.0f, z + 0.07f, POLE[0], POLE[1], POLE[2]);
         B.addBox(x - 0.30f, 6.8f, z - 0.15f, x + 0.30f, 7.05f, z + 0.15f, LAMP[0], LAMP[1], LAMP[2]);
         addCol(x - 0.12f, z - 0.12f, x + 0.12f, z + 0.12f);
     }

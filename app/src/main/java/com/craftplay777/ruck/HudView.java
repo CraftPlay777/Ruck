@@ -17,6 +17,10 @@ public class HudView extends View {
     private final Paint mapAve = new Paint();
     private final Paint mapCity = new Paint();
     private final Paint mapBarrio = new Paint();
+    private final Paint mapGreen = new Paint();
+    private final Paint mapStadium = new Paint();
+    private final Paint mapCancha = new Paint();
+    private final Paint mapChurch = new Paint();
     private final Paint mapMe = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float density;
 
@@ -38,6 +42,10 @@ public class HudView extends View {
         mapAve.setColor(Color.argb(220, 70, 70, 78));
         mapCity.setColor(Color.argb(230, 150, 160, 185));
         mapBarrio.setColor(Color.argb(230, 190, 160, 110));
+        mapGreen.setColor(Color.argb(240, 90, 170, 80));
+        mapStadium.setColor(Color.argb(240, 70, 130, 220));
+        mapCancha.setColor(Color.argb(240, 220, 120, 60));
+        mapChurch.setColor(Color.argb(240, 235, 235, 235));
         mapMe.setColor(Color.rgb(255, 60, 40));
         mapMe.setStrokeWidth(2f * density);
     }
@@ -55,7 +63,7 @@ public class HudView extends View {
             c.drawCircle(cx, cy, r, ring);
         }
 
-        c.drawText("RUCK v0.3 beta  |  FPS: " + input.fps, 12f * density, 24f * density, text);
+        c.drawText("RUCK v0.4 beta  |  FPS: " + input.fps, 12f * density, 24f * density, text);
         c.drawText("Recha\u00f1a - " + zoneName(input.px), 12f * density, 44f * density, text);
         drawMap(c);
 
@@ -95,9 +103,14 @@ public class HudView extends View {
             for (int row = 0; row < CityWorld.ROWS - 1; row++) {
                 float bz0 = CityWorld.rowZ0(row) + CityWorld.ROAD;
                 float bz1 = CityWorld.rowZ1(row);
+                Paint paint = city ? mapCity : mapBarrio;
+                int type = CityWorld.blockType(col, row);
+                if (type == CityWorld.T_PLAZA || type == CityWorld.T_PARK) paint = mapGreen;
+                else if (type == CityWorld.T_STADIUM) paint = mapStadium;
+                else if (type == CityWorld.T_CANCHA) paint = mapCancha;
+                else if (type == CityWorld.T_CHURCH) paint = mapChurch;
                 c.drawRect(left + (bx0 - CityWorld.MIN_X) * sx, top + (bz0 - CityWorld.MIN_Z) * sz,
-                        left + (bx1 - CityWorld.MIN_X) * sx, top + (bz1 - CityWorld.MIN_Z) * sz,
-                        city ? mapCity : mapBarrio);
+                        left + (bx1 - CityWorld.MIN_X) * sx, top + (bz1 - CityWorld.MIN_Z) * sz, paint);
             }
         }
 

@@ -123,7 +123,7 @@ public class GameRenderer implements GLSurfaceView.Renderer {
         input.readMove(move);
         player.update(dt, move[0], move[1], camera.yaw);
         world.collide(player, 0.35f);
-        float gy = CityWorld.groundY(player.x, player.z);
+        float gy = world.groundAt(player.x, player.z);
         player.y += (gy - player.y) * Math.min(1f, dt * 25f);
 
         // Ciudad: cargar y descargar chunks
