@@ -21,6 +21,7 @@ public class HudView extends View {
     private final Paint mapStadium = new Paint();
     private final Paint mapCancha = new Paint();
     private final Paint mapChurch = new Paint();
+    private final Paint mapGray = new Paint();
     private final Paint mapMe = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float density;
 
@@ -46,6 +47,7 @@ public class HudView extends View {
         mapStadium.setColor(Color.argb(240, 70, 130, 220));
         mapCancha.setColor(Color.argb(240, 220, 120, 60));
         mapChurch.setColor(Color.argb(240, 235, 235, 235));
+        mapGray.setColor(Color.argb(230, 120, 120, 128));
         mapMe.setColor(Color.rgb(255, 60, 40));
         mapMe.setStrokeWidth(2f * density);
     }
@@ -63,7 +65,7 @@ public class HudView extends View {
             c.drawCircle(cx, cy, r, ring);
         }
 
-        c.drawText("RUCK v0.4 beta  |  FPS: " + input.fps, 12f * density, 24f * density, text);
+        c.drawText("RUCK v0.4.1 beta  |  FPS: " + input.fps, 12f * density, 24f * density, text);
         c.drawText("Recha\u00f1a - " + zoneName(input.px), 12f * density, 44f * density, text);
         drawMap(c);
 
@@ -109,6 +111,7 @@ public class HudView extends View {
                 else if (type == CityWorld.T_STADIUM) paint = mapStadium;
                 else if (type == CityWorld.T_CANCHA) paint = mapCancha;
                 else if (type == CityWorld.T_CHURCH) paint = mapChurch;
+                else if (type == CityWorld.T_PARKING || type == CityWorld.T_CONCRETE) paint = mapGray;
                 c.drawRect(left + (bx0 - CityWorld.MIN_X) * sx, top + (bz0 - CityWorld.MIN_Z) * sz,
                         left + (bx1 - CityWorld.MIN_X) * sx, top + (bz1 - CityWorld.MIN_Z) * sz, paint);
             }

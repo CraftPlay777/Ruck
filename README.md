@@ -4,10 +4,11 @@ Juego 3D de mundo abierto para Android de gama baja (ARM32, 2 GB de RAM, OpenGL 
 
 Paquete: com.craftplay777.ruck
 
-## Versión 0.4.0 (beta)
+## Versión 0.4.1 (beta)
 Ciudad Rechaña de 1232 x 808 m generada por código.
 
-- Centro (oeste): calles de asfalto, edificios de 2 a 8 pisos con locales, plaza con fuente, iglesia y parque con laguna
+- Centro (oeste): calles de asfalto, edificios bajos (1 a 5 pisos) de varias formas (caja, podio con torre, en L, casa-comercio con techo a dos aguas), separados entre sí, con lotes baldíos, pasajes, estacionamientos y playones de cemento, plaza con fuente, iglesia y parque con laguna
+- Muros negros de 12 m en el borde del mapa
 - Avenida doble en el medio, con cantero, árboles y faroles
 - Barrio (este):
   - calles de tierra colorada con cunetas y puentes de madera o cemento
