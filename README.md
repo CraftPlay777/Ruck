@@ -4,6 +4,13 @@ Juego 3D de mundo abierto para Android de gama baja (ARM32, 2 GB de RAM, OpenGL 
 
 Paquete: com.craftplay777.ruck
 
+## Versión 0.6.0 (beta)
+- Árboles redondos: copa de hojas con textura (clara u oscura) y tronco con corteza (clara u oscura); 3 formas
+- Ventanas con fotos (persianas, arco, vidrio) y ventanas dibujadas, recortadas y adaptadas a casas y edificios
+- Puertas en las casas y locales con vidrieras, puerta y cartel (panadería, farmacia, kiosco, etc.)
+- Más variedad: ladrillo, chapa, pasto y madera tienen varias texturas que cambian según la manzana
+- tools/hacer_texturas.py arma todo a partir de las fotos (y dibuja locales, puertas y carteles)
+
 ## Versión 0.5.0 (beta)
 - Texturas de fotos reales: asfalto, tierra, cemento, ladrillo, revoque, chapa, pasto y madera (assets/tex)
 - Se proyectan solas según la cara (no hacen falta coordenadas UV) y se tiñen con la paleta de cada edificio

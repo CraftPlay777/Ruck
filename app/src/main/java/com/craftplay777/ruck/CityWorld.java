@@ -45,14 +45,25 @@ public class CityWorld {
 
     // Materiales: cada uno va en su propia malla dentro del chunk. M_PLAIN usa solo color por vértice
     private static final int M_PLAIN = 0, M_ASFALTO = 1, M_TIERRA = 2, M_CEMENTO = 3, M_LADRILLO = 4,
-            M_REVOQUE = 5, M_CHAPA = 6, M_CHAPA_Y = 7, M_PASTO = 8, M_MADERA = 9, M_COUNT = 10;
-    // Textura de cada material (posición en Textures.FILES), metros por baldosa (solo 1, 2 o 4 para que
-    // las baldosas coincidan entre chunks), girar UV, cuánto detalle toma de la foto y cuánto su color
-    private static final int[] MAT_TEX = {-1, 0, 1, 2, 3, 4, 5, 5, 6, 7};
-    private static final float[] MAT_SIZE = {1f, 2f, 4f, 4f, 2f, 4f, 2f, 2f, 2f, 2f};
-    private static final float[] MAT_SWAP = {0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f};
-    private static final float[] MAT_DETAIL = {0f, 0.85f, 0.80f, 0.80f, 1.0f, 0.90f, 1.0f, 1.0f, 0.90f, 0.90f};
-    private static final float[] MAT_REAL = {0f, 0.35f, 0.55f, 0.40f, 0.70f, 0.0f, 0.25f, 0.25f, 0.50f, 0.50f};
+            M_REVOQUE = 5, M_CHAPA = 6, M_CHAPA_Y = 7, M_PASTO = 8, M_MADERA = 9,
+            M_HOJAS_A = 10, M_HOJAS_B = 11, M_TRONCO_A = 12, M_TRONCO_B = 13,
+            M_VENTANA = 14, M_LOCAL = 15, M_CARTEL = 16, M_COUNT = 17;
+    // Texturas posibles de cada material (posición en Textures.FILES). Si hay varias, cada chunk elige una
+    private static final int[][] VAR = {
+            {-1}, {0}, {1}, {2}, {3, 12, 13}, {4}, {5, 14, 15}, {5, 14, 15}, {6, 16}, {7, 17},
+            {8}, {9}, {10}, {11}, {18}, {19}, {20}};
+    // Metros por baldosa (solo 1, 2 o 4 para que las baldosas coincidan entre chunks)
+    private static final float[] MAT_SIZE = {1f, 2f, 4f, 4f, 2f, 4f, 2f, 2f, 2f, 2f, 1f, 2f, 2f, 2f, 1f, 1f, 1f};
+    private static final float[] MAT_SWAP = {0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f};
+    // 0 = proyección según la cara, 1 = proyección para copas redondas, 2 = coordenadas guardadas en la malla
+    private static final float[] MAT_MODE = {0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, 1f, 0f, 0f, 2f, 2f, 2f};
+    // Cuánto detalle toma de la foto y cuánto su color
+    private static final float[] MAT_DETAIL = {0f, 0.85f, 0.80f, 0.80f, 1.0f, 0.90f, 1.0f, 1.0f, 0.90f, 0.90f,
+            0.70f, 0.80f, 0.90f, 0.90f, 0f, 0f, 0f};
+    private static final float[] MAT_REAL = {0f, 0.35f, 0.55f, 0.40f, 0.70f, 0.0f, 0.25f, 0.25f, 0.50f, 0.50f,
+            0.65f, 0.60f, 0.85f, 0.85f, 1f, 1f, 1f};
+    // Color liso de ventanas, locales y carteles cuando no hay texturas
+    private static final float[][] FLAT_C = {{0.20f, 0.28f, 0.34f}, {0.30f, 0.30f, 0.33f}, {0.60f, 0.60f, 0.62f}};
 
     // Paleta
     private static final float[][] FACADE = {
@@ -111,6 +122,7 @@ public class CityWorld {
 
     public static class Chunk {
         public Mesh[] meshes = new Mesh[M_COUNT];
+        public int vseed;            // elige la variante de textura de cada material
         public float[] col;          // colisiones: minX, minZ, maxX, maxZ por rectángulo
         public int colCount;
         public float[] br;           // puentes sobre las cunetas (mismo formato)
@@ -127,6 +139,11 @@ public class CityWorld {
     private static final MeshBuilder[] MB = new MeshBuilder[M_COUNT];
     private static MeshBuilder B;                 // malla del material actual
     private static int curWall = M_REVOQUE;       // material de las paredes que se están armando
+    private static int curWin;                    // ventana (0-15) del edificio actual
+    private static int curDoorSlot = -1;          // hueco de la fachada que lleva puerta (-1 = ninguno)
+    private static int curDoorCell;
+    private static float curDoorW = 1.1f, curDoorH = 2.1f;
+    private static float tu0, tv0, tu1, tv1;      // rectángulo de textura del atlas actual
     private static final int CAR_SEQ = 6;
     static {
         for (int i = 0; i < M_COUNT; i++) MB[i] = new MeshBuilder();
@@ -339,13 +356,21 @@ public class CityWorld {
             Chunk ch = vis[i];
             for (int m = 0; m < M_COUNT; m++) {
                 if (m != M_PLAIN && !includeTex) continue;
-                if (ch.meshes[m] != null) ch.meshes[m].draw(sh.aPos, sh.aNormal, sh.aColor);
+                Mesh me = ch.meshes[m];
+                if (me == null) continue;
+                boolean flat = m >= M_VENTANA;   // estas mallas guardan UV en el color: se pintan de un solo color
+                if (flat) {
+                    float[] f = FLAT_C[m - M_VENTANA];
+                    GLES20.glUniform4f(sh.uFlat, f[0], f[1], f[2], 1f);
+                }
+                me.draw(sh.aPos, sh.aNormal, sh.aColor);
+                if (flat) GLES20.glUniform4f(sh.uFlat, 0f, 0f, 0f, 0f);
             }
         }
         return visN;
     }
 
-    // Función 4: dibuja las partes con textura, un material por vez (así se cambia de textura pocas veces)
+    // Función 4: dibuja las partes con textura, un material por vez (así se cambian pocos ajustes)
     public void drawTextured(ShaderProgram sh, Textures tx) {
         for (int m = 1; m < M_COUNT; m++) {
             boolean any = false;
@@ -353,14 +378,16 @@ public class CityWorld {
                 if (vis[i].meshes[m] != null) any = true;
             }
             if (!any) continue;
-            int t = MAT_TEX[m];
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tx.ids[t]);
-            GLES20.glUniform2f(sh.uUv, 1f / MAT_SIZE[m], MAT_SWAP[m]);
-            GLES20.glUniform3f(sh.uInvAvg, tx.invAvg[t][0], tx.invAvg[t][1], tx.invAvg[t][2]);
+            GLES20.glUniform3f(sh.uUv, 1f / MAT_SIZE[m], MAT_SWAP[m], MAT_MODE[m]);
             GLES20.glUniform2f(sh.uMat, MAT_DETAIL[m], MAT_REAL[m]);
+            int[] var = VAR[m];
+            int vm = (m == M_CHAPA_Y) ? M_CHAPA : m;
             for (int i = 0; i < visN; i++) {
                 Chunk ch = vis[i];
                 if (ch.meshes[m] == null) continue;
+                int t = var[(ch.vseed + vm * 7) % var.length];
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tx.ids[t]);
+                GLES20.glUniform3f(sh.uInvAvg, tx.invAvg[t][0], tx.invAvg[t][1], tx.invAvg[t][2]);
                 GLES20.glUniform3f(sh.uOrigin, ch.x0, 0f, ch.z0);
                 ch.meshes[m].draw(sh.aPos, sh.aNormal, sh.aColor);
             }
@@ -456,6 +483,7 @@ public class CityWorld {
         ch.lagCz = lagCz;
         ch.lagH = lagH;
         ch.lagC = lagC;
+        ch.vseed = (c == AVENUE_COL) ? 0 : hash(c, r);
         ch.x0 = x0;
         ch.x1 = x1;
         ch.z0 = z0;
@@ -813,27 +841,165 @@ public class CityWorld {
         else B.addFaceX(u0, u1, y0, y1, k, sign, c[0], c[1], c[2]);
     }
 
-    // Un piso de fachada armado con rectángulos que no se superponen (sin ventanas "pegadas")
+    // Rectángulos de los atlas (512x512). Se deja 1 px de margen para que no se mezcle con la celda vecina
+    private static void cell4(int i) {
+        float x = (i % 4) * 128 + 9, y = (i / 4) * 128 + 9;
+        tu0 = x / 512f;
+        tv0 = y / 512f;
+        tu1 = (x + 110) / 512f;
+        tv1 = (y + 110) / 512f;
+    }
+
+    private static void doorCell(int j) {
+        float x = (j % 8) * 64 + 5, y = 256 + (j / 8) * 128 + 9;
+        tu0 = x / 512f;
+        tv0 = y / 512f;
+        tu1 = (x + 54) / 512f;
+        tv1 = (y + 110) / 512f;
+    }
+
+    private static void signCell(int s) {
+        float x = (s % 2) * 256 + 5, y = (s / 2) * 64 + 5;
+        tu0 = x / 512f;
+        tv0 = y / 512f;
+        tu1 = (x + 246) / 512f;
+        tv1 = (y + 54) / 512f;
+    }
+
+    // Rectángulo de pared con textura del atlas (el rectángulo se elige antes con cell4/doorCell/signCell)
+    private static void atlasQuad(int mat, boolean faceZ, float k, int sign, float a, float b, float y0, float y1) {
+        use(mat);
+        if (faceZ) B.addFaceZUV(a, b, y0, y1, k, sign, tu0, tv0, tu1, tv1);
+        else B.addFaceXUV(a, b, y0, y1, k, sign, tu0, tv0, tu1, tv1);
+    }
+
+    // Un piso de fachada armado con rectángulos que no se superponen (sin ventanas "pegadas").
+    // Si curDoorSlot >= 0, ese hueco lleva una puerta en lugar de ventana
     private static void facadeFloor(boolean faceZ, float k, int sign, float u0, float u1,
                                     float yb, float fh, float sill, float wh, int n, float wwMax,
                                     float[] wall, float[] glass) {
         float ys = yb + sill, ye = ys + wh, yt = yb + fh;
-        use(curWall);
-        wallRect(faceZ, k, sign, u0, u1, yb, ys, wall);
-        wallRect(faceZ, k, sign, u0, u1, ye, yt, wall);
         float p = (u1 - u0) / n;
         float ww = Math.min(wwMax, p * 0.7f);
+        if (curDoorSlot < 0) {
+            use(curWall);
+            wallRect(faceZ, k, sign, u0, u1, yb, ys, wall);
+            wallRect(faceZ, k, sign, u0, u1, ye, yt, wall);
+            float prev = u0;
+            for (int i = 0; i < n; i++) {
+                float ws = u0 + i * p + (p - ww) * 0.5f;
+                float we = ws + ww;
+                wallRect(faceZ, k, sign, prev, ws, ys, ye, wall);
+                cell4(curWin);
+                atlasQuad(M_VENTANA, faceZ, k, sign, ws, we, ys, ye);
+                use(curWall);
+                prev = we;
+            }
+            wallRect(faceZ, k, sign, prev, u1, ys, ye, wall);
+            use(M_PLAIN);
+            return;
+        }
+        float yd = yb + curDoorH;
         float prev = u0;
         for (int i = 0; i < n; i++) {
-            float ws = u0 + i * p + (p - ww) * 0.5f;
-            float we = ws + ww;
-            wallRect(faceZ, k, sign, prev, ws, ys, ye, wall);
-            use(M_PLAIN);
-            wallRect(faceZ, k, sign, ws, we, ys, ye, glass);
+            float c = u0 + (i + 0.5f) * p;
             use(curWall);
-            prev = we;
+            if (i == curDoorSlot) {
+                float dw = Math.min(curDoorW, p * 0.8f);
+                float da = c - dw * 0.5f, db = c + dw * 0.5f;
+                wallRect(faceZ, k, sign, prev, da, yb, yt, wall);
+                wallRect(faceZ, k, sign, da, db, yd, yt, wall);
+                doorCell(curDoorCell);
+                atlasQuad(M_LOCAL, faceZ, k, sign, da, db, yb, yd);
+                prev = db;
+            } else {
+                float ws = c - ww * 0.5f, we = c + ww * 0.5f;
+                wallRect(faceZ, k, sign, prev, ws, yb, yt, wall);
+                wallRect(faceZ, k, sign, ws, we, yb, ys, wall);
+                wallRect(faceZ, k, sign, ws, we, ye, yt, wall);
+                cell4(curWin);
+                atlasQuad(M_VENTANA, faceZ, k, sign, ws, we, ys, ye);
+                prev = we;
+            }
         }
-        wallRect(faceZ, k, sign, prev, u1, ys, ye, wall);
+        use(curWall);
+        wallRect(faceZ, k, sign, prev, u1, yb, yt, wall);
+        use(M_PLAIN);
+    }
+
+    // Ventanales de un local entre a y b (con zócalo y pilares). Devuelve hasta dónde llegó
+    private static float shopWindows(boolean faceZ, float k, int sign, float cursor, float a, float b,
+                                     float yb, float ya, float yw, int vid, float[] shop) {
+        use(curWall);
+        if (b - a < 1.0f) {
+            float end = Math.max(cursor, b);
+            wallRect(faceZ, k, sign, cursor, end, yb, yw, shop);
+            return end;
+        }
+        wallRect(faceZ, k, sign, cursor, a, yb, yw, shop);
+        int n = Math.max(1, (int) ((b - a) / 3.6f));
+        float gap = 0.3f;
+        float pw = (b - a - (n - 1) * gap) / n;
+        float x = a;
+        for (int i = 0; i < n; i++) {
+            use(curWall);
+            wallRect(faceZ, k, sign, x, x + pw, yb, ya, shop);
+            cell4((vid + i) % 8);
+            atlasQuad(M_LOCAL, faceZ, k, sign, x, x + pw, ya, yw);
+            x += pw;
+            if (i < n - 1) {
+                use(curWall);
+                wallRect(faceZ, k, sign, x, x + gap, yb, yw, shop);
+                x += gap;
+            }
+        }
+        return b;
+    }
+
+    // Frente de un local: vidrieras, puerta (opcional), pilares y cartel arriba. Todo sin superponerse
+    private static void shopFront(int side, float x0, float x1, float z0, float z1, float yb, float fh,
+                                  boolean door, float[] shop, int signIdx) {
+        boolean faceZ = side < 2;
+        float k = side == SIDE_S ? z0 : (side == SIDE_N ? z1 : (side == SIDE_W ? x0 : x1));
+        int sign = (side & 1) == 0 ? -1 : 1;
+        float u0 = faceZ ? x0 : z0, u1 = faceZ ? x1 : z1;
+        float len = u1 - u0;
+        int h = hash((int) (x0 * 2f) + 3, (int) (z0 * 2f) + 5);
+        float ya = yb + 0.5f, yw = yb + fh - 0.9f, yt = yb + fh;
+        float m = 0.4f;
+        float da = 0f, db = 0f;
+        if (door) {
+            float dw = 1.2f;
+            int pos = (h >> 3) % 3;
+            da = pos == 0 ? u0 + m + 0.3f : (pos == 1 ? (u0 + u1) * 0.5f - dw * 0.5f : u1 - m - 0.3f - dw);
+            db = da + dw;
+        }
+        int vid = (h >> 9) % 8;
+        float cur = u0;
+        cur = shopWindows(faceZ, k, sign, cur, u0 + m, door ? da - 0.3f : u1 - m, yb, ya, yw, vid, shop);
+        if (door) {
+            use(curWall);
+            wallRect(faceZ, k, sign, cur, da, yb, yw, shop);
+            doorCell((h >> 5) % 16);
+            atlasQuad(M_LOCAL, faceZ, k, sign, da, db, yb, yb + 2.3f);
+            use(curWall);
+            wallRect(faceZ, k, sign, da, db, yb + 2.3f, yw, shop);
+            cur = shopWindows(faceZ, k, sign, db, db + 0.3f, u1 - m, yb, ya, yw, vid + 3, shop);
+        }
+        use(curWall);
+        wallRect(faceZ, k, sign, cur, u1, yb, yw, shop);
+
+        // cartel
+        float sw = Math.min(len - 0.8f, 6f);
+        if (sw < 1.5f) {
+            wallRect(faceZ, k, sign, u0, u1, yw, yt, shop);
+        } else {
+            float sa = (u0 + u1) * 0.5f - sw * 0.5f, sb = sa + sw;
+            wallRect(faceZ, k, sign, u0, sa, yw, yt, shop);
+            wallRect(faceZ, k, sign, sb, u1, yw, yt, shop);
+            signCell(signIdx >= 0 ? signIdx : (h >> 13) % 16);
+            atlasQuad(M_CARTEL, faceZ, k, sign, sa, sb, yw, yt);
+        }
         use(M_PLAIN);
     }
 
@@ -951,11 +1117,11 @@ public class CityWorld {
         boolean faceZ = side < 2;
         float len = faceZ ? x1 - x0 : z1 - z0;
         int n = Math.max(2, (int) (len / 3.2f));
+        curWin = (hash((int) (x0 * 2f) + 7, (int) (z0 * 2f) + 9) >> 3) % 16;
         float y = yb;
         int f0 = 0;
         if (shopGround) {
-            facadeBand(side, x0, x1, z0, z1, y, SHOP_H, 0.5f, 2.8f, Math.max(1, (int) (len / 5f)),
-                    3.8f, shop, SHOPGLASS);
+            shopFront(side, x0, x1, z0, z1, y, SHOP_H, true, shop, -1);
             awning(side, x0, x1, z0, z1, y, shop);
             y += SHOP_H;
             f0 = 1;
@@ -993,7 +1159,7 @@ public class CityWorld {
         int sign = (side & 1) == 0 ? -1 : 1;
         float u0 = faceZ ? x0 : z0, u1 = faceZ ? x1 : z1;
         float o0 = sign < 0 ? k - 1.3f : k, o1 = sign < 0 ? k : k + 1.3f;
-        float ay0 = y0 + 3.3f, ay1 = ay0 + 0.25f;
+        float ay0 = y0 + 2.9f, ay1 = ay0 + 0.25f;
         if (faceZ) B.addBox(u0, ay0, o0, u1, ay1, o1, shop[0], shop[1], shop[2]);
         else B.addBox(o0, ay0, u0, o1, ay1, u1, shop[0], shop[1], shop[2]);
     }
@@ -1210,8 +1376,13 @@ public class CityWorld {
         float x0 = rx0, x1 = rx1, z0 = rz0, z1 = rz1;
         boolean faceZ = side < 2;
         float len = faceZ ? x1 - x0 : z1 - z0;
-        facadeBand(side, x0, x1, z0, z1, y0, hh, 0.9f, 1.3f, Math.max(2, (int) (len / 3.2f)),
-                1.3f, wall, GLASS);
+        int nWin = Math.max(2, (int) (len / 3.2f));
+        int hp = hash((int) (x0 * 2f) + 11, (int) (z0 * 2f) + 13);
+        curWin = (hp >> 3) % 16;
+        curDoorSlot = (hp >> 7) % nWin;
+        curDoorCell = (hp >> 11) % 16;
+        facadeBand(side, x0, x1, z0, z1, y0, hh, 0.9f, 1.3f, nWin, 1.3f, wall, GLASS);
+        curDoorSlot = -1;
         sidesOf(side, x0, x1, z0, z1, y0, yt, wall);
         curWall = M_REVOQUE;
 
@@ -1266,12 +1437,12 @@ public class CityWorld {
         float[] body = rnd.nextBoolean() ? BRICK[rnd.nextInt(BRICK.length)]
                 : FACADE[rnd.nextInt(FACADE.length)];
         float[] shop = SHOP[rnd.nextInt(SHOP.length)];
-        float uc = (u0 + u1) * 0.5f, yb = BARRIO_Y, h = 2.8f;
+        float uc = (u0 + u1) * 0.5f, yb = BARRIO_Y, h = 3.2f;
         curWall = isBrick(body) ? M_LADRILLO : M_REVOQUE;
 
         mapRect(side, uc - 2.5f, uc + 2.5f, 0.9f, 5.4f);
         float x0 = rx0, x1 = rx1, z0 = rz0, z1 = rz1;
-        facadeBand(side, x0, x1, z0, z1, yb, h, 0.9f, 1.3f, 1, 3.2f, body, SHOPGLASS);
+        shopFront(side, x0, x1, z0, z1, yb, h, false, body, 0);
         sidesOf(side, x0, x1, z0, z1, yb, yb + h, body);
         curWall = M_REVOQUE;
         float[] roof = CHAPA[rnd.nextInt(CHAPA.length)];
@@ -1281,9 +1452,7 @@ public class CityWorld {
         addCol(x0, z0, x1, z1);
 
         mapRect(side, uc - 2.8f, uc + 2.8f, 0.2f, 0.9f);
-        B.addBox(rx0, yb + 2.3f, rz0, rx1, yb + 2.5f, rz1, shop[0], shop[1], shop[2]);
-        mapRect(side, uc - 2.5f, uc + 2.5f, 0.85f, 1.0f);
-        B.addBox(rx0, yb + h, rz0, rx1, yb + h + 0.9f, rz1, shop[0], shop[1], shop[2]);
+        B.addBox(rx0, yb + 1.95f, rz0, rx1, yb + 2.15f, rz1, shop[0], shop[1], shop[2]);
     }
 
     // Línea de cerco entre dos puntos (u, v) del lote: alambrado con postes o muro
@@ -1615,6 +1784,7 @@ public class CityWorld {
         float nx0 = cx - 8f, nx1 = cx + 8f, nz0 = zf + 3f, nz1 = zf + 33f, nh = 9f;
         plainFace(0, nx0, nx1, nz0, nz1, y, y + nh, dark(CREAM, 0.95f));
         plainFace(1, nx0, nx1, nz0, nz1, y, y + nh, dark(CREAM, 0.88f));
+        curWin = 8;
         facadeBand(SIDE_W, nx0, nx1, nz0, nz1, y, nh, 3f, 3.5f, 5, 1.4f, CREAM, GLASS);
         facadeBand(SIDE_E, nx0, nx1, nz0, nz1, y, nh, 3f, 3.5f, 5, 1.4f, CREAM, GLASS);
         B.addFrustumAt(cx, (nz0 + nz1) * 0.5f, y + nh, 8.4f, 15.4f, y + nh + 4.2f, 0.1f, 15.4f,
@@ -1623,7 +1793,14 @@ public class CityWorld {
 
         // torre con la puerta
         float tx0 = cx - 4.5f, tx1 = cx + 4.5f, tz0 = zf, tz1 = zf + 9f, th = 22f;
+        curDoorSlot = 0;
+        curDoorCell = 1;
+        curDoorW = 2.4f;
+        curDoorH = 3.6f;
         facadeBand(SIDE_S, tx0, tx1, tz0, tz1, y, 5f, 0f, 3.6f, 1, 2.6f, CREAM, DOOR);
+        curDoorSlot = -1;
+        curDoorW = 1.1f;
+        curDoorH = 2.1f;
         plainFace(0, tx0, tx1, tz0, tz1, y + 5f, y + th, CREAM);
         plainFace(1, tx0, tx1, tz0, tz1, y, y + th, dark(CREAM, 0.88f));
         plainFace(2, tx0, tx1, tz0, tz1, y, y + th, dark(CREAM, 0.80f));
@@ -1651,15 +1828,38 @@ public class CityWorld {
         }
     }
 
-    // Árbol de copa redonda (hexágonos apilados)
+    // Función 7: árbol con tronco de corteza (claro u oscuro) y copa redonda de hojas (clara u oscura).
+    // Hay tres formas: redondo, alto y ovalado, bajo y ancho. El azar de la posición se conserva
     private static void tree(float x, float z, float y, Random rnd) {
         float s = 0.9f + rnd.nextFloat() * 0.4f;
         float g = rnd.nextFloat() * 0.12f;
-        use(M_MADERA);
-        B.addPost(x - 0.18f, y, z - 0.18f, x + 0.18f, y + 2.3f, z + 0.18f, TRUNK[0], TRUNK[1], TRUNK[2]);
+        int h = hash((int) (x * 4f) + 17, (int) (z * 4f) + 29);
+        int q = h % 100;
+        int kind = q < 55 ? 0 : (q < 80 ? 1 : 2);
+        boolean darkLeaf = ((h >> 8) & 1) == 1, darkTrunk = ((h >> 9) & 1) == 1;
+        float th, cy, rx, ry;
+        if (kind == 0) {
+            th = 2.4f; cy = 3.9f; rx = 1.9f; ry = 1.6f;
+        } else if (kind == 1) {
+            th = 2.2f; cy = 4.5f; rx = 1.2f; ry = 2.5f;
+        } else {
+            th = 2.0f; cy = 3.3f; rx = 2.5f; ry = 1.4f;
+        }
+        use(darkTrunk ? M_TRONCO_B : M_TRONCO_A);
+        B.addPrism(x, z, y, 0.24f, y + th, 0.17f, 6, false, false, TRUNK[0], TRUNK[1], TRUNK[2]);
+        use(darkLeaf ? M_HOJAS_B : M_HOJAS_A);
+        float lr = darkLeaf ? 0.10f + g * 0.5f : 0.20f + g;
+        float lg = darkLeaf ? 0.32f + g * 0.5f : 0.50f + g;
+        float lb = darkLeaf ? 0.10f : 0.20f;
+        Random jr = new Random(h);
+        B.addBlob(x, y + cy, z, rx * s, ry * s, rx * s, 7, 4, 0.08f, jr, lr, lg, lb);
+        if (kind == 0 && ((h >> 10) & 1) == 1) {
+            float ox = ((h >> 11) & 1) == 1 ? 1.1f : -1.1f;
+            float oz = ((h >> 12) & 1) == 1 ? 0.8f : -0.8f;
+            B.addBlob(x + ox * s, y + cy + 0.7f * s, z + oz * s, 1.1f * s, 0.95f * s, 1.1f * s,
+                    6, 3, 0.08f, jr, lr, lg, lb);
+        }
         use(M_PLAIN);
-        B.addPrism(x, z, y + 2.0f, 1.5f * s, y + 4.2f, 1.1f * s, 6, true, 0.20f + g, 0.50f + g, 0.20f);
-        B.addPrism(x, z, y + 4.2f, 1.1f * s, y + 5.6f, 0f, 6, false, 0.22f + g, 0.55f + g, 0.22f);
         addCol(x - 0.25f, z - 0.25f, x + 0.25f, z + 0.25f);
     }
 

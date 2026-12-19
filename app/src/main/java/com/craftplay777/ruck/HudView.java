@@ -65,7 +65,7 @@ public class HudView extends View {
             c.drawCircle(cx, cy, r, ring);
         }
 
-        c.drawText("RUCK v0.5 beta  |  FPS: " + input.fps + (input.texOn ? "" : "  (sin texturas)"), 12f * density, 24f * density, text);
+        c.drawText("RUCK v0.6 beta  |  FPS: " + input.fps + (input.texOn ? "" : "  (sin texturas)"), 12f * density, 24f * density, text);
         c.drawText("Recha\u00f1a - " + zoneName(input.px), 12f * density, 44f * density, text);
         drawMap(c);
 

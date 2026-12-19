@@ -13,6 +13,7 @@ public class ShaderProgram {
             "uniform vec3 uCam;\n" +
             "uniform vec3 uFogColor;\n" +
             "uniform vec2 uFog;\n" +
+            "uniform vec4 uFlat;\n" +
             "attribute vec3 aPos;\n" +
             "attribute vec3 aNormal;\n" +
             "attribute vec3 aColor;\n" +
@@ -20,7 +21,8 @@ public class ShaderProgram {
             "void main() {\n" +
             "  vec3 n = normalize((uModel * vec4(aNormal, 0.0)).xyz);\n" +
             "  float d = max(dot(n, uLight), 0.0);\n" +
-            "  vec3 lit = aColor * (0.45 + 0.55 * d);\n" +
+            "  vec3 base = uFlat.a > 0.5 ? uFlat.rgb : aColor;\n" +
+            "  vec3 lit = base * (0.45 + 0.55 * d);\n" +
             "  vec3 wp = (uModel * vec4(aPos, 1.0)).xyz;\n" +
             "  float f = clamp((length(wp - uCam) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);\n" +
             "  vColor = mix(lit, uFogColor, f);\n" +
@@ -42,7 +44,7 @@ public class ShaderProgram {
             "uniform vec3 uCam;\n" +
             "uniform vec2 uFog;\n" +
             "uniform vec3 uOrigin;\n" +
-            "uniform vec2 uUv;\n" +
+            "uniform vec3 uUv;\n" +
             "attribute vec3 aPos;\n" +
             "attribute vec3 aNormal;\n" +
             "attribute vec3 aColor;\n" +
@@ -54,16 +56,24 @@ public class ShaderProgram {
             "  vec3 p = aPos - uOrigin;\n" +
             "  vec3 an = abs(aNormal);\n" +
             "  vec2 uv;\n" +
-            "  if (an.y >= an.x && an.y >= an.z) {\n" +
-            "    uv = p.xz;\n" +
-            "  } else if (an.x >= an.z) {\n" +
-            "    uv = p.zy;\n" +
-            "  } else {\n" +
-            "    uv = p.xy;\n" +
-            "  }\n" +
-            "  if (uUv.y > 0.5) uv = uv.yx;\n" +
-            "  vUV = uv * uUv.x;\n" +
             "  vAlb = aColor;\n" +
+            "  if (uUv.z > 1.5) {\n" +
+            "    uv = aColor.xy;\n" +
+            "    vAlb = vec3(1.0);\n" +
+            "  } else {\n" +
+            "    if (uUv.z > 0.5) {\n" +
+            "      uv = vec2(p.x - p.z, p.y * 1.2 - 0.5 * (p.x + p.z));\n" +
+            "    } else if (an.y >= an.x && an.y >= an.z) {\n" +
+            "      uv = p.xz;\n" +
+            "    } else if (an.x >= an.z) {\n" +
+            "      uv = p.zy;\n" +
+            "    } else {\n" +
+            "      uv = p.xy;\n" +
+            "    }\n" +
+            "    if (uUv.y > 0.5) uv = uv.yx;\n" +
+            "    uv = uv * uUv.x;\n" +
+            "  }\n" +
+            "  vUV = uv;\n" +
             "  float f = clamp((length(aPos - uCam) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);\n" +
             "  vLF = vec2(0.45 + 0.55 * d, f);\n" +
             "  gl_Position = uMvp * vec4(aPos, 1.0);\n" +
@@ -103,7 +113,7 @@ public class ShaderProgram {
     public final int program;
     public final int aPos, aNormal, aColor;
     public final int uMvp, uModel, uLight, uCam, uFogColor, uFog;
-    public final int uOrigin, uUv, uTex, uInvAvg, uMat;
+    public final int uOrigin, uUv, uTex, uInvAvg, uMat, uFlat;
 
     public ShaderProgram() {
         this(false);
@@ -141,6 +151,7 @@ public class ShaderProgram {
         uTex = GLES20.glGetUniformLocation(program, "uTex");
         uInvAvg = GLES20.glGetUniformLocation(program, "uInvAvg");
         uMat = GLES20.glGetUniformLocation(program, "uMat");
+        uFlat = GLES20.glGetUniformLocation(program, "uFlat");
     }
 
     private static int compile(int type, String src) {

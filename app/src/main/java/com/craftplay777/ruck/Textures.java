@@ -9,11 +9,15 @@ import android.opengl.GLUtils;
 import java.io.IOException;
 import java.io.InputStream;
 
-// Texturas del juego (assets/tex/*.jpg). Cada una es de 256x256, espejada para repetir sin costuras.
+// Texturas del juego (assets/tex/*.jpg). Las que repiten son de 256x256 espejadas; los atlas son de 512x512.
 // Se guardan en RGB565 para gastar la mitad de memoria
 public class Textures {
     public static final String[] FILES = {
-            "asfalto", "tierra", "cemento", "ladrillo", "revoque", "chapa", "pasto", "madera"};
+            "asfalto", "tierra", "cemento", "ladrillo", "revoque", "chapa", "pasto", "madera",
+            "hojas_claras", "hojas_oscuras", "tronco_claro", "tronco_oscuro",
+            "ladrillo2", "ladrillo3", "chapa2", "chapa3", "pasto2", "madera2",
+            "ventanas", "locales", "carteles"};
+    public static final int ATLAS_FROM = 18;   // desde acá son atlas (ventanas, locales, carteles)
     public static final int COUNT = FILES.length;
 
     public final int[] ids = new int[COUNT];
@@ -34,7 +38,13 @@ public class Textures {
             }
             if (bm == null) throw new IOException("No se pudo leer " + FILES[i]);
 
-            averageInverse(bm, invAvg[i]);
+            if (i < ATLAS_FROM) {
+                averageInverse(bm, invAvg[i]);
+            } else {
+                invAvg[i][0] = 1f;
+                invAvg[i][1] = 1f;
+                invAvg[i][2] = 1f;
+            }
 
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[i]);
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER,
