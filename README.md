@@ -4,6 +4,15 @@ Juego 3D de mundo abierto para Android de gama baja (ARM32, 2 GB de RAM, OpenGL 
 
 Paquete: com.craftplay777.ruck
 
+## Versión 0.7.0 (beta)
+- Calles del centro con textura de calle (líneas amarillas y rayas blancas) y algunas calles rotas
+- Pisos variados: baldosas en veredas, ornamentos en plaza e iglesia, arena en canchas, barro en lagunas
+- Fachadas de fotos de edificios (ladrillo, departamentos, fábrica) y un edificio histórico de 5 pisos
+- Locales con fotos (mueblería, portón, ladrillo con puerta verde), puertas de tu hoja de puertas y más ventanas
+- Garajes en casas y locales, cajones y pallets en lotes vacíos y kioscos
+- Chapas, cemento, pasto y madera con más variantes; metal en faroles, torres y puentes
+- tools/hacer_texturas.py ahora recibe 5 carpetas (ver el encabezado del archivo) y escribe AtlasData.java
+
 ## Versión 0.6.0 (beta)
 - Árboles redondos: copa de hojas con textura (clara u oscura) y tronco con corteza (clara u oscura); 3 formas
 - Ventanas con fotos (persianas, arco, vidrio) y ventanas dibujadas, recortadas y adaptadas a casas y edificios

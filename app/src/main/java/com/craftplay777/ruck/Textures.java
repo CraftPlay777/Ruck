@@ -16,8 +16,21 @@ public class Textures {
             "asfalto", "tierra", "cemento", "ladrillo", "revoque", "chapa", "pasto", "madera",
             "hojas_claras", "hojas_oscuras", "tronco_claro", "tronco_oscuro",
             "ladrillo2", "ladrillo3", "chapa2", "chapa3", "pasto2", "madera2",
-            "ventanas", "locales", "carteles"};
-    public static final int ATLAS_FROM = 18;   // desde acá son atlas (ventanas, locales, carteles)
+            "chapa4", "chapa5", "chapa6", "pasto3", "madera3", "madera4", "cemento2", "cemento3",
+            "baldosa1", "baldosa2", "baldosa3", "baldosa4", "ornamento1", "ornamento2", "ornamento3",
+            "arena1", "arena2", "arena3", "barro1", "barro2", "metal",
+            "calle", "calle_rota",
+            "fachada1", "fachada2", "fachada3", "fachada4", "fachada5", "fachada6", "fachada7", "fachada8",
+            "atlasA", "atlasB"};
+    public static final int ATLAS_FROM = indexOf("calle");   // desde acá las imágenes llevan UV propias
+
+    public static int indexOf(String name) {
+        for (int i = 0; i < FILES.length; i++) {
+            if (FILES[i].equals(name)) return i;
+        }
+        return -1;
+    }
+
     public static final int COUNT = FILES.length;
 
     public final int[] ids = new int[COUNT];

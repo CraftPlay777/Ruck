@@ -380,4 +380,23 @@ public class MeshBuilder {
             blobFace(3, cx, cy, cz, rx, ry, rz, r, g, b);
         }
     }
+
+    // Piso con textura que corre en un solo sentido (calles). Si uAlongX, u crece con x (de uA a uB) y v con z
+    // (de vA a vB); si no, u crece con z y v con x
+    public void addTopQuadMap(float x0, float z0, float x1, float z1, float y,
+                              float uA, float uB, float vA, float vB, boolean uAlongX) {
+        if (x1 - x0 < 0.001f || z1 - z0 < 0.001f) return;
+        if (uAlongX) {
+            quadUV(x0, y, z0, uA, vA, x0, y, z1, uA, vB, x1, y, z1, uB, vB, x1, y, z0, uB, vA, 0, 1, 0);
+        } else {
+            quadUV(x0, y, z0, uA, vA, x0, y, z1, uB, vA, x1, y, z1, uB, vB, x1, y, z0, uA, vB, 0, 1, 0);
+        }
+    }
+
+    // Tapa de arriba con un rectángulo de textura (cajones)
+    public void addTopQuadRect(float x0, float z0, float x1, float z1, float y,
+                               float tu0, float tv0, float tu1, float tv1) {
+        if (x1 - x0 < 0.001f || z1 - z0 < 0.001f) return;
+        quadUV(x0, y, z0, tu0, tv0, x0, y, z1, tu0, tv1, x1, y, z1, tu1, tv1, x1, y, z0, tu1, tv0, 0, 1, 0);
+    }
 }
