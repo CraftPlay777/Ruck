@@ -25,6 +25,8 @@ public class ShaderProgram {
             "  vec3 lit = base * (0.45 + 0.55 * d);\n" +
             "  vec3 wp = (uModel * vec4(aPos, 1.0)).xyz;\n" +
             "  float f = clamp((length(wp - uCam) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);\n" +
+            "  float hz = 0.35 * clamp(1.0 - wp.y / 12.0, 0.0, 1.0) * clamp(length(wp - uCam) / 70.0, 0.0, 1.0);\n" +
+            "  f += (1.0 - f) * hz;\n" +
             "  vColor = mix(lit, uFogColor, f);\n" +
             "  gl_Position = uMvp * vec4(aPos, 1.0);\n" +
             "}\n";
@@ -75,6 +77,8 @@ public class ShaderProgram {
             "  }\n" +
             "  vUV = uv;\n" +
             "  float f = clamp((length(aPos - uCam) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);\n" +
+            "  float hz = 0.35 * clamp(1.0 - aPos.y / 12.0, 0.0, 1.0) * clamp(length(aPos - uCam) / 70.0, 0.0, 1.0);\n" +
+            "  f += (1.0 - f) * hz;\n" +
             "  vLF = vec2(0.45 + 0.55 * d, f);\n" +
             "  gl_Position = uMvp * vec4(aPos, 1.0);\n" +
             "}\n";

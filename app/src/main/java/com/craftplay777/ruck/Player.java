@@ -14,6 +14,7 @@ public class Player {
 
     // Salida para el dibujo (grados)
     public float legAngle, armAngle, lean;
+    public float kneeL, kneeR, elbow;
 
     private float speed;
     private float phase;
@@ -75,6 +76,12 @@ public class Player {
         legAngle = s * s1 * (25f + 30f * r);
         armAngle = s * s1 * (20f + 35f * r);
         lean = r * 14f;
+
+        // La rodilla se dobla cuando la pierna va hacia adelante
+        float c = (float) Math.cos(phase);
+        kneeL = -(5f + Math.max(0f, c) * (20f + 55f * r)) * s1;
+        kneeR = -(5f + Math.max(0f, -c) * (20f + 55f * r)) * s1;
+        elbow = 8f + s1 * (10f + 55f * r);
     }
 
     public float getHeadingDegrees() {

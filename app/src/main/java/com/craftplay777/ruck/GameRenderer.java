@@ -27,7 +27,7 @@ public class GameRenderer implements GLSurfaceView.Renderer {
     private long startNanos;
     private final CityWorld world = new CityWorld();
     private final Frustum frustum = new Frustum();
-    private Mesh upper, arm, leg;
+    private Mesh upper, arm, forearm, leg, shin;
 
     private final float[] proj = new float[16];
     private final float[] view = new float[16];
@@ -120,17 +120,25 @@ public class GameRenderer implements GLSurfaceView.Renderer {
         b = new MeshBuilder();
         b.addBox(-0.065f, -0.02f, -0.065f, 0.065f, 0.05f, 0.065f, jr, jg, jb);
         b.addFrustum(-0.28f, 0.05f, 0.05f, 0f, 0.06f, 0.06f, jr, jg, jb);
-        b.addFrustum(-0.46f, 0.04f, 0.04f, -0.28f, 0.05f, 0.05f, jr, jg, jb);
-        b.addFrustum(-0.58f, 0.035f, 0.04f, -0.46f, 0.04f, 0.045f, sr, sg, sb);
         arm = new Mesh(b);
+
+        // Antebrazo y mano (pivote en el codo)
+        b = new MeshBuilder();
+        b.addFrustum(-0.18f, 0.04f, 0.04f, 0.01f, 0.05f, 0.05f, jr, jg, jb);
+        b.addFrustum(-0.30f, 0.035f, 0.04f, -0.18f, 0.04f, 0.045f, sr, sg, sb);
+        forearm = new Mesh(b);
 
         // Pierna: muslo, pantorrilla y zapatilla (pivote en la cadera)
         b = new MeshBuilder();
         b.addFrustum(-0.46f, 0.085f, 0.095f, 0f, 0.115f, 0.12f, vr, vg, vb);
-        b.addFrustum(-0.84f, 0.07f, 0.08f, -0.46f, 0.085f, 0.095f, vr, vg, vb);
-        b.addBox(-0.08f, -0.89f, -0.20f, 0.08f, -0.84f, 0.09f, 0.15f, 0.15f, 0.17f);
-        b.addBox(-0.085f, -0.90f, -0.205f, 0.085f, -0.89f, 0.095f, 0.92f, 0.92f, 0.92f);
         leg = new Mesh(b);
+
+        // Pantorrilla y zapatilla (pivote en la rodilla)
+        b = new MeshBuilder();
+        b.addFrustum(-0.38f, 0.07f, 0.08f, 0.01f, 0.085f, 0.095f, vr, vg, vb);
+        b.addBox(-0.08f, -0.43f, -0.20f, 0.08f, -0.38f, 0.09f, 0.15f, 0.15f, 0.17f);
+        b.addBox(-0.085f, -0.44f, -0.205f, 0.085f, -0.43f, 0.095f, 0.92f, 0.92f, 0.92f);
+        shin = new Mesh(b);
     }
 
     @Override
@@ -219,11 +227,20 @@ public class GameRenderer implements GLSurfaceView.Renderer {
         float aa = player.armAngle;
 
         // Piernas y brazos van en oposición
-        drawPart(body, leg, -HIP_X, HIP, 0f, la);
-        drawPart(body, leg, HIP_X, HIP, 0f, -la);
+        drawLimb(body, leg, shin, -HIP_X, HIP, la, -0.46f, player.kneeL);
+        drawLimb(body, leg, shin, HIP_X, HIP, -la, -0.46f, player.kneeR);
         drawPart(upperM, upper, 0f, 0f, 0f, 0f);
-        drawPart(upperM, arm, -SHOULDER_X, SHOULDER_Y, 0f, -aa);
-        drawPart(upperM, arm, SHOULDER_X, SHOULDER_Y, 0f, aa);
+        drawLimb(upperM, arm, forearm, -SHOULDER_X, SHOULDER_Y, -aa, -0.28f, player.elbow);
+        drawLimb(upperM, arm, forearm, SHOULDER_X, SHOULDER_Y, aa, -0.28f, player.elbow);
+    }
+
+    // Hueso padre + hueso hijo: el de abajo hereda el giro del de arriba
+    private void drawLimb(float[] base, Mesh top, Mesh low, float ox, float oy,
+                          float rot, float joint, float bend) {
+        drawPart(base, top, ox, oy, 0f, rot);
+        Matrix.translateM(part, 0, 0f, joint, 0f);
+        Matrix.rotateM(part, 0, bend, 1f, 0f, 0f);
+        drawMesh(low, part);
     }
 
     private void drawPart(float[] base, Mesh m, float ox, float oy, float oz, float rotX) {
